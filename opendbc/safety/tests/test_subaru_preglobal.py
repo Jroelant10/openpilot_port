@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import unittest
 
+import numpy as np
+
 from opendbc.car.structs import CarParams
 from opendbc.car.subaru.values import SubaruSafetyFlags
 import opendbc.safety.tests.common as common
@@ -70,17 +72,25 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
   MAX_POSSIBLE_BRAKE = 2**16
   MAX_RPM = GEN1.MAX_RPM
 
+  # mirrors SUBARU_PG_MAX_GAS_LOOKUP in opendbc/safety/modes/subaru_preglobal.h
+  MAX_GAS_BP = [3., 8., 15.5]
+  MAX_GAS_V = [2330., 3600., 4590.]
+
+  @classmethod
+  def _max_gas_at(cls, speed):
+    return int(np.interp(speed + 1., cls.MAX_GAS_BP, cls.MAX_GAS_V))
+
   def setUp(self):
     super().setUp()
-    self.MAX_GAS = self.GEN1._max_gas_at(0.)
+    self.MAX_GAS = self._max_gas_at(0.)
 
   def test_gas_ceiling_follows_speed(self):
     self.safety.set_controls_allowed(True)
-    for speed in (0., 10., 20., 35.):
+    for speed in (0., 5., 10., 20., 35.):
       with self.subTest(speed=speed):
         for _ in range(6):
           self.assertTrue(self._rx(self._speed_msg(speed * CV.MS_TO_KPH)))
-        limit = self.GEN1._max_gas_at(self.safety.get_vehicle_speed_max())
+        limit = self._max_gas_at(self.safety.get_vehicle_speed_max())
         self.assertTrue(self._tx(self._send_gas_msg(limit)))
         self.assertFalse(self._tx(self._send_gas_msg(limit + 1)))
 

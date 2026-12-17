@@ -3,7 +3,7 @@ from opendbc.car.disable_ecu import disable_ecu
 from opendbc.car.interfaces import CarInterfaceBase
 from opendbc.car.subaru.carcontroller import CarController
 from opendbc.car.subaru.carstate import CarState
-from opendbc.car.subaru.values import ANGLE_LKAS_CARS, CAR, LONG_TUNE, CarControllerParams, GLOBAL_ES_ADDR, SubaruFlags, \
+from opendbc.car.subaru.values import ANGLE_LKAS_CARS, CAR, LONG_TUNE, OUTBACK_H6_ENGINE_FW, CarControllerParams, GLOBAL_ES_ADDR, SubaruFlags, \
                                       SubaruSafetyFlags, long_tune
 
 
@@ -104,7 +104,9 @@ class CarInterface(CarInterfaceBase):
 
     ret.alphaLongitudinalAvailable = candidate in LONG_TUNE
     # Per model, alongside the controller's own tables; see LONG_TUNE in values.py.
-    tune = long_tune(candidate)
+    if candidate == CAR.SUBARU_OUTBACK_PREGLOBAL_2018 and any(fw.ecu == structs.CarParams.Ecu.engine and fw.fwVersion in OUTBACK_H6_ENGINE_FW for fw in car_fw):
+      ret.flags |= SubaruFlags.ENGINE_H6.value
+    tune = long_tune(candidate, ret.flags)
     ret.longitudinalActuatorDelay = tune["LONGITUDINAL_ACTUATOR_DELAY"]
     ret.longitudinalTuning.kiBP = tune["KI_BP"]
     ret.longitudinalTuning.kiV = tune["KI_V"]
@@ -124,7 +126,7 @@ class CarInterface(CarInterfaceBase):
     # Flat per-car bounds, as gm and toyota do. Tapering toward the set speed is a ford-specific
     # workaround for a PCM that refuses to accelerate there, and only clamps real acceleration
     # here.
-    return CarControllerParams.ACCEL_MIN, long_tune(CP.carFingerprint)["ACCEL_MAX"]
+    return CarControllerParams.ACCEL_MIN, long_tune(CP.carFingerprint, CP.flags)["ACCEL_MAX"]
 
   @staticmethod
   def init(CP, can_recv, can_send, communication_control=None):

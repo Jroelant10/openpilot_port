@@ -263,7 +263,7 @@ class CarController(CarControllerBase, CameraCopiesController):
       # car loses longitudinal for that cycle.
       thr_ceiling = min(float(np.interp(v_ego_ff, self.p.THROTTLE_MAX_BP,
                                         self.p.THROTTLE_MAX_V)),
-                        CarControllerParams.THROTTLE_MAX)
+                        self.p.THROTTLE_MAX)
       cruise_throttle = np.clip(apply_throttle, CarControllerParams.THROTTLE_MIN, thr_ceiling)
       cruise_rpm = np.clip(apply_rpm, CarControllerParams.RPM_MIN, CarControllerParams.RPM_MAX)
       cruise_brake = np.clip(apply_brake, CarControllerParams.BRAKE_MIN, CarControllerParams.BRAKE_MAX)

@@ -10,7 +10,7 @@ from opendbc.car.subaru.carstate import HIGH_ANGLE_CUT_DEG, HIGH_ANGLE_GATE_SPEE
 from opendbc.car.subaru import subarucan
 from opendbc.car.subaru.fingerprints import FW_VERSIONS
 from opendbc.car import structs
-from opendbc.car.subaru.values import DBC, LONG_TUNE, CarControllerParams, SubaruFlags, long_tune
+from opendbc.car.subaru.values import DBC, LONG_TUNE, OUTBACK_H6_ENGINE_FW, CarControllerParams, SubaruFlags, long_tune
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 import numpy as np
 from opendbc.car.lateral import MAX_LATERAL_ACCEL
@@ -585,6 +585,22 @@ class TestSubaruPreglobalCameraFrames(unittest.TestCase):
       v = self._parsed("ES_Status", 0x162, frame)
       sent = subarucan.create_preglobal_es_status(self.packer, v, bool(v["Cruise_Activated"]), bool(v["Brake"]), int(v["Cruise_RPM"]))
       assert sent[1].hex() == frame
+
+
+class TestSubaruOutbackEngines(unittest.TestCase):
+  def _params(self, engine_fw):
+    car = "SUBARU_OUTBACK_PREGLOBAL_2018"
+    fw = [structs.CarParams.CarFw(ecu=structs.CarParams.Ecu.engine, fwVersion=engine_fw)]
+    return interfaces[car].get_params(car, dict.fromkeys(range(7), {}), fw, alpha_long=True, is_release=False, docs=False)
+
+  def test_the_flat_six_takes_its_own_tune_and_the_rest_the_foresters(self):
+    h6 = self._params(OUTBACK_H6_ENGINE_FW[0])
+    assert h6.flags & SubaruFlags.ENGINE_H6
+    assert long_tune(h6.carFingerprint, h6.flags)["THROTTLE_GAIN_V"][-1] == 2400
+    assert CarControllerParams(h6).THROTTLE_MAX == 4590
+    other = self._params(b'\xc4"@0\x07')
+    assert long_tune(other.carFingerprint, other.flags) == long_tune("SUBARU_FORESTER")
+    assert CarControllerParams(other).THROTTLE_MAX == CarControllerParams.THROTTLE_MAX
 
 
 class TestSubaruThrottleShapes(unittest.TestCase):

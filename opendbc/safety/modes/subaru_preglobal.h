@@ -33,6 +33,29 @@
   {MSG_SUBARU_PG_ES_Status,   SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
 
 
+// The 2018-19 Outback's camera asks two to three times gen1's throttle for the same acceleration, so the
+// gas ceiling is its own: three points at or under the 99th percentile of what stock EyeSight commands
+// at each speed on a 3.6R, which bought at most 1.85 m/s^2. The rest is gen1's.
+static LongitudinalLimits subaru_pg_long_limits(void) {
+  const struct lookup_t SUBARU_PG_MAX_GAS_LOOKUP = {
+    {3.0f, 8.0f, 15.5f},           // m/s
+    {2330.0f, 3600.0f, 4590.0f},
+  };
+  // read a little fast, as gen1's is: a stale speed must not refuse a frame the controller clipped
+  const float fudged_speed = vehicle_speed_ms(safety.vehicle_speed.max) + 1.0f;
+  const LongitudinalLimits gen1 = subaru_long_limits();
+  const LongitudinalLimits limits = {
+    .min_gas = gen1.min_gas,
+    .max_gas = (int)safety_interpolate(SUBARU_PG_MAX_GAS_LOOKUP, fudged_speed),
+    .inactive_gas = gen1.inactive_gas,
+    .max_brake = gen1.max_brake,
+
+    .min_transmission_rpm = gen1.min_transmission_rpm,
+    .max_transmission_rpm = gen1.max_transmission_rpm,
+  };
+  return limits;
+}
+
 static void subaru_preglobal_rx_hook(const CANPacket_t *msg) {
   if (msg_matches(msg, MSG_SUBARU_PG_Steering_Torque, SUBARU_PG_MAIN_BUS)) {
     int torque_driver_new = to_signed(GET_BYTES_LE(msg, 3, 2) >> 5, 11);
@@ -91,9 +114,7 @@ static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
   }
 
   if (safety_setup.subaru_longitudinal) {
-    // the gen1 limits until this platform's own are measured: its camera asks more throttle for the
-    // same acceleration (up to 4467 counts), so they bind early here
-    const LongitudinalLimits limits = subaru_long_limits();
+    const LongitudinalLimits limits = subaru_pg_long_limits();
 
     if ((msg->addr == MSG_SUBARU_PG_ES_Brake) && longitudinal_brake_checks((int)GET_BYTES_LE(msg, 0, 2), limits)) {
       tx = false;

@@ -192,7 +192,7 @@ class CarControllerParams:
 
     # Longitudinal tables resolve per model; see LONG_TUNE below. Cars that cannot enable
     # openpilot longitudinal build this class for the lateral limits above and never read them.
-    for _k, _v in long_tune(CP.carFingerprint).items():
+    for _k, _v in long_tune(CP.carFingerprint, CP.flags).items():
       setattr(self, _k, _v)
 
   # Not a comfort knob - it bounds lead-following and emergency braking too, so it is shared
@@ -238,6 +238,7 @@ class SubaruFlags(IntFlag):
   SEND_INFOTAINMENT = 1
   DISABLE_EYESIGHT = 2
   HAS_BSM = 128  # blind spot monitoring
+  ENGINE_H6 = 256  # the 3.6 flat-six, from the engine firmware
 
   # Static flags
   GLOBAL_GEN2 = 4
@@ -464,6 +465,31 @@ _FORESTER_2022_LONG: dict = {
   "THR_DECEL_V": [0.22, 0.05, -0.08, -0.12, -0.18, -0.25, -0.25, -0.23, -0.22, -0.25, -0.25],
 }
 
+# A 2019 Outback 3.6R, from 12 minutes of stock cruise with the grade removed (34 of driving, to 28 m/s):
+# the hold pair, and the throttle and RPM it adds per m/s^2 above 8 m/s, two to three and a half times
+# the Forester's. Stock tops out near 4700 counts and buys 1.85 m/s^2 with them below 11 m/s, 1.0 above
+# 15.5, so the ceiling is three points at or under the 99th percentile of what it commands at each
+# speed, the same three the panda holds (safety/modes/subaru_preglobal.h). Below 8 m/s and the
+# coastdown are the Forester's. The public 2018-19 Outbacks, on other engine firmware, hold on the
+# Forester's pair instead, so this entry is keyed on the engine.
+_OUTBACK_H6_LONG: dict = {
+  **_FORESTER_LONG,
+  "THROTTLE_MAX": 4590,
+  "THROTTLE_MAX_BP": [3.0, 8.0, 15.5],  # m/s
+  "THROTTLE_MAX_V": [2330, 3600, 4590],
+  "THROTTLE_HOLD_BP": [0.0, 8.0, 11.0, 13.0, 15.0, 18.0, 23.0, 26.3],
+  "THROTTLE_HOLD_V": [1818, 1876, 2220, 2232, 2434, 2614, 2847, 3384],
+  "RPM_HOLD_BP": [0.0, 8.0, 10.0, 20.0, 23.0, 25.0, 27.0],
+  "RPM_HOLD_V": [600, 1066, 1150, 1150, 1221, 1322, 1381],
+  "THROTTLE_GAIN_BP": [3.0, 5.5, 9.5, 13.25, 18.5, 25.75],  # m/s, the measured bands at their centers
+  "THROTTLE_GAIN_V": [480, 615, 1300, 1540, 2700, 2400],
+  "THROTTLE_STEP_BP": [3.0, 5.5, 9.5, 13.25, 18.5],  # m/s
+  "THROTTLE_STEP_V": [173, 222, 0, 214, 0],
+  "RPM_GAIN_UP_BP": [3.0, 5.5, 9.5, 13.25, 18.5, 25.75],  # m/s
+  "RPM_GAIN_UP_V": [210, 330, 290, 450, 870, 960],
+}
+OUTBACK_H6_ENGINE_FW = (b'\xc4\xa3\x40\x40\x07',)
+
 LONG_TUNE: dict = {
   CAR.SUBARU_IMPREZA_2020: dict(_CROSSTREK_LONG),   # measured, 2021 Crosstrek Sport
   CAR.SUBARU_IMPREZA:      dict(_CROSSTREK_LONG),   # UNMEASURED - inherited
@@ -476,12 +502,14 @@ LONG_TUNE: dict = {
 }
 
 
-def long_tune(candidate) -> dict:
+def long_tune(candidate, flags=0) -> dict:
   """The longitudinal tables for a platform. An entry in LONG_TUNE is what enables openpilot longitudinal.
 
   Cars without one - most preglobal, gen2, hybrid, angle-LKAS - still build CarParams and
   CarControllerParams for the lateral limits, so this falls back rather than raising. They never
   read a value from it."""
+  if candidate == CAR.SUBARU_OUTBACK_PREGLOBAL_2018 and flags & SubaruFlags.ENGINE_H6:
+    return _OUTBACK_H6_LONG
   return LONG_TUNE.get(candidate, _CROSSTREK_LONG)
 
 
