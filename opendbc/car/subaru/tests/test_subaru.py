@@ -499,15 +499,15 @@ class TestSubaruLongHold(unittest.TestCase):
       assert forester[key] == crosstrek[key], key
     assert long_tune("SUBARU_IMPREZA") == crosstrek
 
-  def test_ascent_has_its_own_hold_pair_gains_and_step(self):
+  def test_ascent_has_its_own_hold_pair_gains_step_and_coastdown(self):
     ascent, crosstrek = long_tune("SUBARU_ASCENT"), long_tune("SUBARU_IMPREZA_2020")
     measured = {"THROTTLE_HOLD_BP", "THROTTLE_HOLD_V", "RPM_HOLD_BP", "RPM_HOLD_V", "THROTTLE_GAIN_BP", "THROTTLE_GAIN_V",
-                "THROTTLE_STEP_BP", "THROTTLE_STEP_V", "RPM_GAIN_UP_BP", "RPM_GAIN_UP_V"}
+                "THROTTLE_STEP_BP", "THROTTLE_STEP_V", "RPM_GAIN_UP_BP", "RPM_GAIN_UP_V", "THR_DECEL_V"}
     for key in measured:
       assert ascent[key] != crosstrek[key], key
     for key in set(crosstrek) - measured:
       assert ascent[key] == crosstrek[key], key
-    for key in ("THROTTLE_HOLD", "RPM_HOLD", "THROTTLE_GAIN", "THROTTLE_STEP", "RPM_GAIN_UP"):
+    for key in ("THROTTLE_HOLD", "RPM_HOLD", "THROTTLE_GAIN", "THROTTLE_STEP", "RPM_GAIN_UP", "THR_DECEL"):
       assert len(ascent[key + "_BP"]) == len(ascent[key + "_V"]) and ascent[key + "_BP"] == sorted(ascent[key + "_BP"]), key
 
   def test_pid_accel_limits(self):
