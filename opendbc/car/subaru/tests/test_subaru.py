@@ -1,3 +1,5 @@
+import itertools
+import math
 import unittest
 
 from opendbc.can import CANPacker, CANParser
@@ -5,11 +7,18 @@ from opendbc.car import Bus
 from opendbc.car.can_definitions import CanData
 from opendbc.car.car_helpers import interfaces
 from opendbc.car.subaru.carstate import HIGH_ANGLE_CUT_DEG, HIGH_ANGLE_GATE_SPEED_KPH, HIGH_ANGLE_HANDS_ON_TORQUE, HIGH_ANGLE_RESTORE_DEG
+from opendbc.car.subaru import subarucan
 from opendbc.car.subaru.fingerprints import FW_VERSIONS
 from opendbc.car import structs
 from opendbc.car.subaru.values import DBC, LONG_TUNE, CarControllerParams, SubaruFlags, long_tune
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 import numpy as np
+from opendbc.car.lateral import MAX_LATERAL_ACCEL
+from opendbc.car.subaru.carcontroller import get_safety_CP
+from opendbc.car.subaru.carstate import CarState
+from opendbc.car.subaru.interface import CarInterface
+from opendbc.car.subaru.values import CAR
+from opendbc.car.vehicle_model import VehicleModel
 
 
 class TestSubaruFingerprint(unittest.TestCase):
@@ -524,16 +533,49 @@ class TestSubaruLongHold(unittest.TestCase):
       ci.CS.out.vEgo = v_ego
       CC = structs.CarControl(enabled=True, longActive=True).as_reader()
       thr = rpm = None
+      preglobal = bool(ci.CP.flags & SubaruFlags.PREGLOBAL)
+      es_distance, es_status = (0x161, 0x162) if preglobal else (0x221, 0x222)
       for _ in range(20):
         _, sends = ci.apply(CC, 0)
         for addr, dat, _ in sends:
-          if addr == 0x221:
-            thr = int.from_bytes(dat[2:4], "little") & 0x1FFF
-          if addr == 0x222:
+          if addr == es_distance:
+            thr = int.from_bytes(dat[0:2] if preglobal else dat[2:4], "little") & 0x1FFF
+          if addr == es_status:
             rpm = int.from_bytes(dat[2:4], "little") & 0x1FFF
       tune = long_tune(car)
       assert thr == int(round(np.interp(v_ego, tune["THROTTLE_HOLD_BP"], tune["THROTTLE_HOLD_V"]))), (car, thr)
       assert rpm == int(round(np.interp(v_ego, tune["RPM_HOLD_BP"], tune["RPM_HOLD_V"]))), (car, rpm)
+
+
+class TestSubaruPreglobalCameraFrames(unittest.TestCase):
+  """Frames a 2019 Outback's camera sent, rebuilt from their parsed values by the builders that replace them."""
+
+  ES_BRAKE = ("0000000000000404", "0000800000000282", "0500c000000003c8", "fa01d000000002cd")
+  ES_DISTANCE = ("1a2780ff000000c0", "282391ff0050002b", "d73081ff003000b7", "2823e39b00400009")
+  ES_STATUS = ("0000000004000400", "00037f0489000300", "0002de05e7000200")
+
+  def setUp(self):
+    dbc = DBC["SUBARU_OUTBACK_PREGLOBAL_2018"][Bus.pt]
+    self.packer = CANPacker(dbc)
+    self.parser = CANParser(dbc, [("ES_Brake", 20), ("ES_Distance", 20), ("ES_Status", 20)], 2)
+
+  def _parsed(self, name, addr, frame):
+    self.parser.update([(0, [CanData(addr, bytes.fromhex(frame), 2)])])
+    return self.parser.vl[name]
+
+  def test_the_builders_reproduce_the_cameras_frames(self):
+    for frame in self.ES_BRAKE:
+      v = self._parsed("ES_Brake", 0x160, frame)
+      sent = subarucan.create_preglobal_es_brake(self.packer, v, bool(v["Cruise_Activated"]), int(v["Brake_Pressure"]), bool(v["Cruise_Brake_Lights"]))
+      assert sent[1].hex() == frame
+    for frame in self.ES_DISTANCE:
+      v = self._parsed("ES_Distance", 0x161, frame)
+      sent = subarucan.create_preglobal_es_distance(self.packer, v["Cruise_Button"], v, True, bool(v["Cruise_Brake_Active"]), int(v["Cruise_Throttle"]))
+      assert sent[1].hex() == frame
+    for frame in self.ES_STATUS:
+      v = self._parsed("ES_Status", 0x162, frame)
+      sent = subarucan.create_preglobal_es_status(self.packer, v, bool(v["Cruise_Activated"]), bool(v["Brake"]), int(v["Cruise_RPM"]))
+      assert sent[1].hex() == frame
 
 
 class TestSubaruThrottleShapes(unittest.TestCase):
@@ -594,3 +636,64 @@ class TestSubaruThrottleShapes(unittest.TestCase):
     assert thr == CarControllerParams.THROTTLE_MIN
     assert 0 < brake < CarControllerParams.BRAKE_MAX
     assert self._drive(ci, packer, parser, v, CarControllerParams.ACCEL_MIN, steps=400)[1] == CarControllerParams.BRAKE_MAX
+
+
+class TestSubaruAngleLimits(unittest.TestCase):
+  def setUp(self):
+    cp = get_safety_CP()
+    self.limits = CarControllerParams(cp)
+    self.vm = VehicleModel(cp)
+
+  def make_angle_controller(self, speed):
+    cp = CarInterface.get_non_essential_params(CAR.SUBARU_CROSSTREK_2025)
+    ci = CarInterface(cp)
+    ci.update([])
+    ci.CS.out = structs.CarState(vEgo=speed, vEgoRaw=speed)
+    return ci
+
+  def test_angle_filter_speed_schedule(self):
+    for speed, tau in ((0.0, 0.3), (5.0, 0.3), (7.5, 0.2), (10.0, 0.1), (15.0, 0.05), (20.0, 0.0), (25.0, 0.0)):
+      with self.subTest(speed=speed):
+        ci = self.make_angle_controller(speed)
+        ci.CC.lat_active_last = True  # skip the inactive frame sent after engaging
+        cc = structs.CarControl(latActive=True)
+        cc.actuators.steeringAngleDeg = 0.1
+        actuators, _ = ci.CC.update(cc.as_reader(), ci.CS, 0)
+        self.assertAlmostEqual(actuators.steeringAngleDeg, 0.1 * 0.01 / (tau + 0.01))
+
+  def test_lateral_accel_limit(self):
+    commanded_accel = 6.0  # m/s^2
+    for speed in np.arange(2.0, 40.5, 0.5).tolist():
+      for sign in (1, -1):
+        with self.subTest(kmh=round(speed * 3.6), turn="left" if sign > 0 else "right"):
+          ci = self.make_angle_controller(speed)
+          vm_car = VehicleModel(ci.CP)
+          requested = sign * math.degrees(vm_car.get_steer_from_curvature(commanded_accel / speed ** 2, speed, 0.0))
+
+          cc = structs.CarControl(latActive=True)
+          cc.actuators.steeringAngleDeg = requested
+
+          worst = 0.0
+          for _ in range(600):
+            actuators, _ = ci.CC.update(cc.as_reader(), ci.CS, 0)
+            curvature = self.vm.calc_curvature(math.radians(actuators.steeringAngleDeg), speed, 0.0)
+            worst = max(worst, abs(curvature) * speed ** 2)
+
+          self.assertLessEqual(worst, MAX_LATERAL_ACCEL + 1e-3)
+
+class TestSubaruCruiseState(unittest.TestCase):
+  def test_angle_cruise_uses_es_status(self):
+    for platform in CAR:
+      if not platform.config.flags & SubaruFlags.LKAS_ANGLE:
+        continue
+      cp = CarInterface.get_non_essential_params(platform)
+      cs = CarState(cp)
+      parsers = cs.get_can_parsers(cp)
+      cruise_parser = parsers[Bus.alt if cp.flags & SubaruFlags.GLOBAL_GEN2 else Bus.cam]
+      brake_parser = parsers[Bus.alt if cp.flags & SubaruFlags.GLOBAL_GEN2 else Bus.pt]
+      for brake_pressed, status, brake_status in itertools.product((False, True), repeat=3):
+        with self.subTest(platform=platform, brake=brake_pressed, status=status, es_brake=brake_status):
+          brake_parser.vl["Brake_Status"]["Brake"] = brake_pressed
+          cruise_parser.vl["ES_Status"]["Cruise_Activated"] = status
+          cruise_parser.vl["ES_Brake"]["Cruise_Activated"] = brake_status
+          self.assertEqual(cs.update(parsers).cruiseState.enabled, status)

@@ -4,8 +4,8 @@ import unittest
 from opendbc.car.structs import CarParams
 from opendbc.car.subaru.values import SubaruSafetyFlags
 import opendbc.safety.tests.common as common
-
-
+from opendbc.car.common.conversions import Conversions as CV
+from opendbc.safety.tests import test_subaru
 class TestSubaruPreglobalSafety(common.CarSafetyTest, common.DriverTorqueSteeringSafetyTest):
   SAFETY_MODEL = CarParams.SafetyModel.subaruPreglobal
 
@@ -28,8 +28,7 @@ class TestSubaruPreglobalSafety(common.CarSafetyTest, common.DriverTorqueSteerin
     return self.packer.make_can_msg_safety("Steering_Torque", 0, values)
 
   def _speed_msg(self, speed):
-    # subaru safety doesn't use the scaled value, so undo the scaling
-    values = {s: speed*0.0592 for s in ["FR", "FL", "RR", "RL"]}
+    values = {s: speed for s in ["FR", "FL", "RR", "RL"]}
     return self.packer.make_can_msg_safety("Wheel_Speeds", 0, values)
 
   def _user_brake_msg(self, brake):
@@ -53,6 +52,49 @@ class TestSubaruPreglobalReversedDriverTorqueSafety(TestSubaruPreglobalSafety):
   SAFETY_PARAM = SubaruSafetyFlags.PREGLOBAL_REVERSED_DRIVER_TORQUE
 
   DBC = "subaru_outback_2019_generated"
+
+
+class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTorqueSafety, common.LongitudinalGasBrakeSafetyTest):
+  SAFETY_PARAM = SubaruSafetyFlags.PREGLOBAL_REVERSED_DRIVER_TORQUE | SubaruSafetyFlags.LONG
+
+  TX_MSGS = TestSubaruPreglobalSafety.TX_MSGS + [[0x160, 0], [0x162, 0]]
+  RELAY_MALFUNCTION_ADDRS = {0: (0x164, 0x161, 0x160, 0x162)}
+  FWD_BLACKLISTED_ADDRS = {2: [0x160, 0x161, 0x162, 0x164]}
+
+  GEN1 = test_subaru.TestSubaruLongitudinalSafetyBase
+  MIN_GAS = GEN1.MIN_GAS
+  INACTIVE_GAS = GEN1.INACTIVE_GAS
+  MAX_POSSIBLE_GAS = 2**13
+  MIN_BRAKE = GEN1.MIN_BRAKE
+  MAX_BRAKE = GEN1.MAX_BRAKE
+  MAX_POSSIBLE_BRAKE = 2**16
+  MAX_RPM = GEN1.MAX_RPM
+
+  def setUp(self):
+    super().setUp()
+    self.MAX_GAS = self.GEN1._max_gas_at(0.)
+
+  def test_gas_ceiling_follows_speed(self):
+    self.safety.set_controls_allowed(True)
+    for speed in (0., 10., 20., 35.):
+      with self.subTest(speed=speed):
+        for _ in range(6):
+          self.assertTrue(self._rx(self._speed_msg(speed * CV.MS_TO_KPH)))
+        limit = self.GEN1._max_gas_at(self.safety.get_vehicle_speed_max())
+        self.assertTrue(self._tx(self._send_gas_msg(limit)))
+        self.assertFalse(self._tx(self._send_gas_msg(limit + 1)))
+
+  def test_rpm_safety_check(self):
+    self._generic_limit_safety_check(self._send_rpm_msg, 0, self.MAX_RPM, 0, 2**16, 1)
+
+  def _send_brake_msg(self, brake):
+    return self.packer.make_can_msg_safety("ES_Brake", 0, {"Brake_Pressure": brake})
+
+  def _send_gas_msg(self, gas):
+    return self.packer.make_can_msg_safety("ES_Distance", 0, {"Cruise_Throttle": gas})
+
+  def _send_rpm_msg(self, rpm):
+    return self.packer.make_can_msg_safety("ES_Status", 0, {"Cruise_RPM": rpm})
 
 
 if __name__ == "__main__":

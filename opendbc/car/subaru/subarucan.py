@@ -413,7 +413,7 @@ def create_preglobal_steering_control(packer, frame, apply_torque, steer_req):
   return packer.make_can_msg("ES_LKAS", CanBus.main, values)
 
 
-def create_preglobal_es_distance(packer, cruise_button, es_distance_msg):
+def create_preglobal_es_distance(packer, cruise_button, es_distance_msg, long_enabled=False, brake_cmd=False, cruise_throttle=0):
   values = {s: es_distance_msg[s] for s in [
     "Cruise_Throttle",
     "Signal1",
@@ -435,9 +435,42 @@ def create_preglobal_es_distance(packer, cruise_button, es_distance_msg):
   ]}
 
   values["Cruise_Button"] = cruise_button
+
+  if long_enabled:
+    values["Cruise_Throttle"] = cruise_throttle
+    values["Cruise_Brake_Active"] = brake_cmd
+
   values["Checksum"] = subaru_preglobal_checksum(packer, values, "ES_Distance")
 
   return packer.make_can_msg("ES_Distance", CanBus.main, values)
+
+
+def create_preglobal_es_brake(packer, es_brake_msg, long_active, brake_value, brake_lamp):
+  values = {s: es_brake_msg[s] for s in [
+    "SET_1",
+    "COUNTER",
+  ]}
+
+  values["Cruise_Activated"] = long_active
+  values["Brake_Pressure"] = brake_value
+  values["Cruise_Brake_Active"] = brake_value > 0
+  values["Cruise_Brake_Lights"] = brake_lamp
+  values["Checksum"] = subaru_preglobal_checksum(packer, values, "ES_Brake")
+
+  return packer.make_can_msg("ES_Brake", CanBus.main, values)
+
+
+def create_preglobal_es_status(packer, es_status_msg, long_active, braking, cruise_rpm):
+  values = {
+    "COUNTER": es_status_msg["COUNTER"],
+    "Cruise_Activated": long_active,
+    # the camera also sets this with cruise off, so its own bit stands until openpilot is driving
+    "Brake": braking if long_active else es_status_msg["Brake"],
+    "Cruise_RPM": cruise_rpm,
+  }
+  values["Checksum"] = subaru_preglobal_checksum(packer, values, "ES_Status", checksum_byte=4)
+
+  return packer.make_can_msg("ES_Status", CanBus.main, values)
 
 
 def subaru_checksum(address: int, sig, d: bytearray) -> int:

@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from enum import Enum, IntFlag
 
 from opendbc.car import Bus, CarSpecs, DbcDict, PlatformConfig, Platforms, uds
+from opendbc.car.lateral import AngleSteeringLimitsVM
 from opendbc.car.structs import CarParams
 from opendbc.car.docs_definitions import CarFootnote, CarHarness, CarDocs, CarParts, Column
 from opendbc.car.fw_query_definitions import FwQueryConfig, Request, StdQueries, p16
@@ -162,6 +163,11 @@ _CROSSTREK_LONG: dict = {
 
 
 class CarControllerParams:
+  ANGLE_LIMITS: AngleSteeringLimitsVM = AngleSteeringLimitsVM(
+    190,  # deg, EPS faults above ~200
+    MAX_ANGLE_RATE=5,  # deg/frame, comfort rate limit
+  )
+
   def __init__(self, CP):
     self.STEER_STEP = 2                # how often we update the steer cmd
     self.STEER_MAX = 2047
@@ -224,6 +230,7 @@ class SubaruSafetyFlags(IntFlag):
   GEN2 = 1
   LONG = 2
   PREGLOBAL_REVERSED_DRIVER_TORQUE = 4
+  LKAS_ANGLE = 8
 
 
 class SubaruFlags(IntFlag):
@@ -380,6 +387,11 @@ class CAR(Platforms):
     SUBARU_ASCENT.specs,
     flags=SubaruFlags.LKAS_ANGLE,
   )
+  SUBARU_CROSSTREK_2025 = SubaruGen2PlatformConfig(
+    [SubaruCarDocs("Subaru Crosstrek 2025", "All", car_parts=CarParts.common([CarHarness.subaru_d]))],
+    CarSpecs(wheelbase=2.67, steerRatio=13),
+    flags=SubaruFlags.LKAS_ANGLE,
+  )
 
 # Measured on a 2021 Forester from stock EyeSight's own Cruise_Throttle and Cruise_RPM. The hold pair
 # is the zero-pitch intercept per 1 m/s bin over 1.01M steady frames, two devices agreeing within
@@ -444,17 +456,24 @@ LONG_TUNE: dict = {
   CAR.SUBARU_IMPREZA:      dict(_CROSSTREK_LONG),   # UNMEASURED - inherited
   CAR.SUBARU_FORESTER:     dict(_FORESTER_LONG),    # hold pair measured, 2021 Forester; the rest inherited
   CAR.SUBARU_ASCENT:       dict(_ASCENT_LONG),      # hold, gains, step and coastdown measured; the rest inherited
+  # stock holds this car on the Forester's throttle and RPM within the scatter of 23 min of cruise on six cars; the rest inherited
+  CAR.SUBARU_OUTBACK_PREGLOBAL_2018: dict(_FORESTER_LONG),
+  # its camera's ES_Brake, ES_Distance and ES_Status are the gen1 frames bit for bit (50 public segments); tables inherited
+  CAR.SUBARU_FORESTER_2022: dict(_FORESTER_LONG),
 }
 
 
 def long_tune(candidate) -> dict:
-  """The longitudinal tables for a platform.
+  """The longitudinal tables for a platform. An entry in LONG_TUNE is what enables openpilot longitudinal.
 
-  Cars that cannot enable openpilot longitudinal - preglobal, gen2, hybrid, angle-LKAS - still
-  build CarParams and CarControllerParams for the lateral limits, so this falls back rather than
-  raising. They never read a value from it."""
+  Cars without one - most preglobal, gen2, hybrid, angle-LKAS - still build CarParams and
+  CarControllerParams for the lateral limits, so this falls back rather than raising. They never
+  read a value from it."""
   return LONG_TUNE.get(candidate, _CROSSTREK_LONG)
 
+
+# the angle LKAS platforms driven on the angle port; the rest stay dashcam
+ANGLE_LKAS_CARS = (CAR.SUBARU_CROSSTREK_2025, CAR.SUBARU_FORESTER_2022)
 
 SUBARU_VERSION_REQUEST = bytes([uds.SERVICE_TYPE.READ_DATA_BY_IDENTIFIER]) + \
   p16(uds.DATA_IDENTIFIER_TYPE.APPLICATION_DATA_IDENTIFICATION)

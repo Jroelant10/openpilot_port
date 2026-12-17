@@ -42,7 +42,7 @@ GAS_TAP_MAX_FRAMES = int(2.0 / DT_CTRL)
 
 class CameraCopiesController:
   def __init__(self, CP: structs.CarParams):
-    self.camera_echo = CP.openpilotLongitudinalControl and not (CP.flags & (SubaruFlags.GLOBAL_GEN2 | SubaruFlags.HYBRID))
+    self.camera_echo = CP.openpilotLongitudinalControl and not (CP.flags & (SubaruFlags.GLOBAL_GEN2 | SubaruFlags.HYBRID | SubaruFlags.PREGLOBAL))
     self.throttle_cruise_v = THROTTLE_CRUISE_V_BY_CAR.get(CP.carFingerprint, THROTTLE_CRUISE_V)
     self.gas_tap_frames = 0
 
