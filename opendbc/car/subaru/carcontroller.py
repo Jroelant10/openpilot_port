@@ -36,8 +36,6 @@ THROTTLE_STEP_FULL_AT = 0.3  # m/s^2 of request at which the whole launch step i
 # cluster's lead icon. Dash only - the control path still sees the raw signal.
 LEAD_HOLD_FRAMES = int(1.0 / DT_CTRL)
 
-PREGLOBAL_BRAKE_TYPE_STEP = 2  # 50 Hz
-
 
 def get_safety_CP():
   # Lateral limiting must match safety, so use the most restrictive angle LKAS car.
@@ -60,6 +58,7 @@ class CarController(CarControllerBase, CameraCopiesController):
     self.apply_torque_last = 0
     self.apply_angle_last = 0
     self.lat_active_last = False
+    self.brake_type_counter_last = None
 
     self.cruise_button_prev = 0
     self.steer_rate_counter = 0
@@ -313,11 +312,14 @@ class CarController(CarControllerBase, CameraCopiesController):
     # *** alerts and pcm cancel ***
     if self.CP.flags & SubaruFlags.PREGLOBAL:
       # The brake module reports cruise braking in Brake_Type, and the camera faults half a second after
-      # that stops matching its own ES_Brake. Under openpilot longitudinal the camera gets openpilot's
-      # copy saying what the camera asked for; the panda keeps the car's own frame from it.
-      if self.CP.openpilotLongitudinalControl and self.frame % PREGLOBAL_BRAKE_TYPE_STEP == 0:
-        can_sends.append(subarucan.create_preglobal_brake_type(self.packer, self.frame // PREGLOBAL_BRAKE_TYPE_STEP, CS.brake_type_msg,
-                                                               CS.es_brake_msg["Cruise_Brake_Active"]))
+      # that stops matching its own ES_Brake. Under openpilot longitudinal the panda keeps the car's frame
+      # from the camera and each one is relayed here, once and in order, saying what the camera asked for.
+      if self.CP.openpilotLongitudinalControl:
+        counters = [msg["COUNTER"] for msg in CS.brake_type_msgs]
+        relayed = counters.index(self.brake_type_counter_last) + 1 if self.brake_type_counter_last in counters else 0
+        for brake_type_msg in CS.brake_type_msgs[relayed:]:
+          self.brake_type_counter_last = brake_type_msg["COUNTER"]
+          can_sends.append(subarucan.create_preglobal_brake_type(self.packer, brake_type_msg, CS.es_brake_msg["Cruise_Brake_Active"]))
 
       if self.frame % 5 == 0:
         # 1 = main, 2 = set shallow, 3 = set deep, 4 = resume shallow, 5 = resume deep

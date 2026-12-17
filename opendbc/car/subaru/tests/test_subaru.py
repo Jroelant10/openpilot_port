@@ -591,33 +591,40 @@ class TestSubaruPreglobalCameraFrames(unittest.TestCase):
     for frame in self.BRAKE_TYPE:
       v = self._parsed("Brake_Type", 0xD3, frame)
       for cam_braking in (0, 1):
-        sent = subarucan.create_preglobal_brake_type(self.packer, int(v["COUNTER"]), v, cam_braking)
+        sent = subarucan.create_preglobal_brake_type(self.packer, v, cam_braking)
         want = bytearray.fromhex(frame)
         want[5] = (want[5] & ~0x04) | (cam_braking << 2)
         assert (sent[0], sent[1].hex(), sent[2]) == (0xD3, want.hex(), 2)
 
 
 class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
-  def test_the_camera_is_told_its_own_braking_not_openpilots(self):
+  def test_each_car_frame_is_relayed_once_with_its_counter_and_the_cameras_braking(self):
     car = "SUBARU_OUTBACK_PREGLOBAL_2018"
     CI = interfaces[car]
     fingerprints = dict.fromkeys(range(7), {})
     CP = CI.get_params(car, fingerprints, [], alpha_long=True, is_release=False, docs=False)
     ci = CI(CP)
     packer = CANPacker(DBC[car][Bus.pt])
+    counter, now = 177, 0
     for cam_braking, accel in ((0, -2.0), (1, 0.5)):
-      frames = [CanData(*packer.make_can_msg("ES_Brake", 2, {"Cruise_Brake_Active": cam_braking, "Brake_Pressure": 100 * cam_braking})),
-                CanData(*packer.make_can_msg("Brake_Type", 0, {"Signal2": 5, "Brake_Cruise_On": 1 - cam_braking}))]
-      for _ in range(2):  # the parser drops the first frame after construction
-        ci.update([(0, frames)])
-      ci.CS.out.vEgo = 15.0
-      CC = structs.CarControl(enabled=True, longActive=True, actuators=structs.CarControl.Actuators(accel=accel)).as_reader()
-      copies = []
-      for _ in range(300):
-        _, sends = ci.apply(CC, 0)
-        copies += [dat for addr, dat, bus in sends if addr == 0xD3 and bus == 2]
-      assert len(copies) == 150
-      assert all((dat[5] >> 2) & 1 == cam_braking and dat[1] == 5 and len(dat) == 7 for dat in copies), (cam_braking, accel)
+      relayed = []
+      for step in range(120):
+        # the car sends Brake_Type at 50 Hz, so a control frame carries none, one or two
+        frames = [CanData(*packer.make_can_msg("ES_Brake", 2, {"Cruise_Brake_Active": cam_braking, "Brake_Pressure": 100 * cam_braking}))]
+        for _ in range((0, 1, 1, 2)[step % 4]):
+          counter = (counter + 1) % 256
+          frames.append(CanData(*packer.make_can_msg("Brake_Type", 0, {"Signal2": 5, "Brake_Cruise_On": 1 - cam_braking, "COUNTER": counter})))
+        now += 10_000_000
+        ci.update([(now, frames)])
+        ci.CS.out.vEgo = 15.0
+        CC = structs.CarControl(enabled=True, longActive=True, actuators=structs.CarControl.Actuators(accel=accel)).as_reader()
+        for _ in range(2):  # a second apply on the same car state relays nothing twice
+          _, sends = ci.apply(CC, 0)
+          relayed += [dat for addr, dat, bus in sends if addr == 0xD3 and bus == 2]
+      first = relayed[0][6]
+      assert [dat[6] for dat in relayed] == [(first + i) % 256 for i in range(len(relayed))], [dat[6] for dat in relayed][:12]
+      assert len(relayed) >= 118, len(relayed)
+      assert all((dat[5] >> 2) & 1 == cam_braking and dat[1] == 5 and len(dat) == 7 for dat in relayed), (cam_braking, accel)
 
 
 class TestSubaruOutbackEngines(unittest.TestCase):
