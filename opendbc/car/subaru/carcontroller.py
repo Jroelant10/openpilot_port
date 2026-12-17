@@ -32,6 +32,9 @@ FULL_BRAKE_SPAN = 0.5  # m/s^2
 ACCEL_RATE_LIMIT = 4.0 * DT_CTRL  # m/s^2 per frame
 THROTTLE_STEP_FULL_AT = 0.3  # m/s^2 of request at which the whole launch step is in
 
+PREGLOBAL_GAS_TAP_PEDAL = 5  # raw; the camera starts releasing its hold at 2
+PREGLOBAL_GAS_TAP_MAX_FRAMES = int(2.0 / DT_CTRL)
+
 # The model drops a distant lead for a few tenths of a second at a time, which flickers the
 # cluster's lead icon. Dash only - the control path still sees the raw signal.
 LEAD_HOLD_FRAMES = int(1.0 / DT_CTRL)
@@ -58,7 +61,8 @@ class CarController(CarControllerBase, CameraCopiesController):
     self.apply_torque_last = 0
     self.apply_angle_last = 0
     self.lat_active_last = False
-    self.brake_type_counter_last = None
+    self.relay_counter_last = {}
+    self.preglobal_gas_tap_frames = 0
 
     self.cruise_button_prev = 0
     self.steer_rate_counter = 0
@@ -86,6 +90,16 @@ class CarController(CarControllerBase, CameraCopiesController):
     if CP.flags & SubaruFlags.LKAS_ANGLE:
       self.VM = VehicleModel(get_safety_CP())
       self.angle_filter = FirstOrderFilter(0.0, 0.3, DT_CTRL)
+
+  def unrelayed(self, name, CS):
+    # the car's frames the camera has not been sent yet, in order; the camera faults on a counter that skips or repeats
+    msgs = CS.relay_msgs[name]
+    counters = [msg["COUNTER"] for msg in msgs]
+    last = self.relay_counter_last.get(name)
+    msgs = msgs[counters.index(last) + 1 if last in counters else 0:]
+    if msgs:
+      self.relay_counter_last[name] = msgs[-1]["COUNTER"]
+    return msgs
 
   def update(self, CC, CS, now_nanos):
     actuators = CC.actuators
@@ -315,11 +329,19 @@ class CarController(CarControllerBase, CameraCopiesController):
       # that stops matching its own ES_Brake. Under openpilot longitudinal the panda keeps the car's frame
       # from the camera and each one is relayed here, once and in order, saying what the camera asked for.
       if self.CP.openpilotLongitudinalControl:
-        counters = [msg["COUNTER"] for msg in CS.brake_type_msgs]
-        relayed = counters.index(self.brake_type_counter_last) + 1 if self.brake_type_counter_last in counters else 0
-        for brake_type_msg in CS.brake_type_msgs[relayed:]:
-          self.brake_type_counter_last = brake_type_msg["COUNTER"]
-          can_sends.append(subarucan.create_preglobal_brake_type(self.packer, brake_type_msg, CS.es_brake_msg["Cruise_Brake_Active"]))
+        cam_brake_active = CS.es_brake_msg["Cruise_Brake_Active"]
+        for brake_type_msg in self.unrelayed("Brake_Type", CS):
+          can_sends.append(subarucan.create_preglobal_brake_type(self.packer, brake_type_msg, cam_brake_active))
+
+        # The camera holds the car at a standstill on its own brake until the driver touches the gas, and faults
+        # when the car drives off under that hold. Its Throttle is relayed the same way, and carries a gas tap
+        # once openpilot's own brake is off and real throttle is commanded, so the camera lets go itself.
+        leaving_the_hold = CC.longActive and CS.out.standstill and cam_brake_active and \
+                           self.brake_last == 0 and self.throttle_last > CarControllerParams.THROTTLE_INACTIVE
+        self.preglobal_gas_tap_frames = min(self.preglobal_gas_tap_frames + 1, PREGLOBAL_GAS_TAP_MAX_FRAMES) if leaving_the_hold else 0
+        gas_tap = 0 < self.preglobal_gas_tap_frames < PREGLOBAL_GAS_TAP_MAX_FRAMES
+        for throttle_msg in self.unrelayed("Throttle", CS):
+          can_sends.append(subarucan.create_preglobal_throttle(self.packer, throttle_msg, PREGLOBAL_GAS_TAP_PEDAL if gas_tap else 0))
 
       if self.frame % 5 == 0:
         # 1 = main, 2 = set shallow, 3 = set deep, 4 = resume shallow, 5 = resume deep

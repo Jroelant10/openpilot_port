@@ -31,6 +31,7 @@ class CarState(CarStateBase):
 
     self.angle_rate_calulator = CanSignalRateCalculator(50)
     self.high_angle_cut = False
+    self.relay_msgs = {}
 
   def update(self, can_parsers) -> structs.CarState:
     cp = can_parsers[Bus.pt]
@@ -133,10 +134,11 @@ class CarState(CarStateBase):
       if self.CP.openpilotLongitudinalControl:
         self.es_brake_msg = copy.copy(cp_cam.vl["ES_Brake"])
         self.es_status_msg = copy.copy(cp_cam.vl["ES_Status"])
-        # every Brake_Type frame of this update in order, for the camera's copy (carcontroller.py);
+        # every Brake_Type and Throttle frame of this update in order, for the camera's copies (carcontroller.py);
         # the parser adds a message on its first read of vl
-        brake_type = cp.vl_all["Brake_Type"] if "COUNTER" in cp.vl["Brake_Type"] else {}
-        self.brake_type_msgs = [{sig: values[i] for sig, values in brake_type.items()} for i in range(len(brake_type["COUNTER"]))]
+        for name in ("Brake_Type", "Throttle"):
+          frames = cp.vl_all[name] if "COUNTER" in cp.vl[name] else {}
+          self.relay_msgs[name] = [{sig: values[i] for sig, values in frames.items()} for i in range(len(frames["COUNTER"]))]
     else:
       if self.CP.flags & SubaruFlags.STEER_RATE_LIMITED:
         gate_angle = abs(cp.vl["Brake_Pressure_L_R"]["Steering_Angle"])

@@ -59,9 +59,9 @@ class TestSubaruPreglobalReversedDriverTorqueSafety(TestSubaruPreglobalSafety):
 class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTorqueSafety, common.LongitudinalGasBrakeSafetyTest):
   SAFETY_PARAM = SubaruSafetyFlags.PREGLOBAL_REVERSED_DRIVER_TORQUE | SubaruSafetyFlags.LONG
 
-  TX_MSGS = TestSubaruPreglobalSafety.TX_MSGS + [[0x160, 0], [0x162, 0], [0xD3, 2]]
-  RELAY_MALFUNCTION_ADDRS = {0: (0x164, 0x161, 0x160, 0x162), 2: (0xD3,)}
-  FWD_BLACKLISTED_ADDRS = {2: [0x160, 0x161, 0x162, 0x164], 0: [0xD3]}
+  TX_MSGS = TestSubaruPreglobalSafety.TX_MSGS + [[0x160, 0], [0x162, 0], [0xD3, 2], [0x140, 2]]
+  RELAY_MALFUNCTION_ADDRS = {0: (0x164, 0x161, 0x160, 0x162), 2: (0xD3, 0x140)}
+  FWD_BLACKLISTED_ADDRS = {2: [0x160, 0x161, 0x162, 0x164], 0: [0xD3, 0x140]}
 
   GEN1 = test_subaru.TestSubaruLongitudinalSafetyBase
   MIN_GAS = GEN1.MIN_GAS
@@ -107,6 +107,32 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
       for cruise_braking in (0, 1):
         self.assertTrue(self._tx(self._brake_type_msg(2, cruise_braking, pedal)))
         self.assertFalse(self._tx(self._brake_type_msg(2, cruise_braking, 1 - pedal)))
+
+  def _cam_throttle_msg(self, pedal_raw):
+    msg = self.packer.make_can_msg_safety("Throttle", 2, {})
+    msg[0].data[0] = pedal_raw
+    return msg
+
+  def _car_throttle_msg(self, pedal_raw):
+    msg = self.packer.make_can_msg_safety("Throttle", 0, {})
+    msg[0].data[0] = pedal_raw
+    return msg
+
+  def test_throttle_copy_keeps_the_pedal_honest(self):
+    for pedal in (0, 30, 5):
+      for _ in range(10):
+        self.assertTrue(self._rx(self._car_throttle_msg(pedal)))
+      self.assertTrue(self._tx(self._cam_throttle_msg(pedal)))
+      self.assertFalse(self._tx(self._cam_throttle_msg(pedal + 1)))
+
+  def test_throttle_copy_gas_tap_only_below_walking_pace_while_engaged(self):
+    for _ in range(10):
+      self.assertTrue(self._rx(self._car_throttle_msg(0)))
+    for controls_allowed in (False, True):
+      for v_ms in (0.0, 1.0, 5.0):
+        self.safety.set_controls_allowed(controls_allowed)
+        self._reset_speed_measurement(v_ms * CV.MS_TO_KPH)
+        self.assertEqual(controls_allowed and v_ms < 2., self._tx(self._cam_throttle_msg(5)), (controls_allowed, v_ms))
 
   def _send_brake_msg(self, brake):
     return self.packer.make_can_msg_safety("ES_Brake", 0, {"Brake_Pressure": brake})

@@ -29,12 +29,13 @@
   {MSG_SUBARU_PG_ES_LKAS,     SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
 
 // with ES_Distance these are the camera's longitudinal burst; the relay check keeps its own off the car.
-// Brake_Type is openpilot's copy of the car's for the camera, whose relay check keeps the car's own from it:
-// it may say anything about cruise braking and nothing new about the driver's pedal
+// Brake_Type and Throttle are openpilot's copies of the car's for the camera, whose relay check keeps the
+// car's own from it: they say nothing new about the driver's feet but the standstill gas tap
 #define SUBARU_PG_LONG_TX_MSGS \
   {MSG_SUBARU_PG_ES_Brake,    SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
   {MSG_SUBARU_PG_ES_Status,   SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
   {MSG_SUBARU_PG_Brake_Type,  SUBARU_PG_CAM_BUS,  7, .check_relay = true}, \
+  {MSG_SUBARU_PG_Throttle,    SUBARU_PG_CAM_BUS,  8, .check_relay = true}, \
 
 
 // TODO: do checksum and counter checks after adding the signals to the outback dbc file
@@ -102,6 +103,8 @@ static void subaru_preglobal_rx_hook(const CANPacket_t *msg) {
   }
 
   if (msg_matches(msg, MSG_SUBARU_PG_Throttle, SUBARU_PG_MAIN_BUS)) {
+    safety.subaru_throttle_pedal[safety.subaru_throttle_pedal_idx] = msg->data[0];
+    safety.subaru_throttle_pedal_idx = (safety.subaru_throttle_pedal_idx + 1U) % SUBARU_PEDAL_HISTORY_LEN;
     safety.gas_pressed = msg->data[0] != 0U;
   }
 }
@@ -147,6 +150,15 @@ static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
 
     if ((msg->addr == MSG_SUBARU_PG_Brake_Type) && !subaru_seen_brake_pedal(GET_BIT(msg, 46U))) {
       tx = false;
+    }
+
+    if (msg->addr == MSG_SUBARU_PG_Throttle) {
+      // the only invented pedal is the gas tap that wakes the camera's standstill hold, to walking pace as gen1's
+      bool hold_release_tap = (msg->data[0] == 5U) && safety.controls_allowed &&
+                              (vehicle_speed_ms(safety.vehicle_speed.max) < 2.0f);
+      if (!(subaru_seen_throttle_pedal(msg->data[0]) || hold_release_tap)) {
+        tx = false;
+      }
     }
   }
 

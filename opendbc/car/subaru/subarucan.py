@@ -480,11 +480,40 @@ def create_preglobal_brake_type(packer, brake_type_msg, cam_brake_active):
   values["Brake_Cruise_On"] = int(cam_brake_active)
 
   addr, dat, bus = packer.make_can_msg("Brake_Type", CanBus.camera, values)
-  # bit 7 keeps the frame's parity odd, and the camera faults on a frame that is not
+  return addr, preglobal_odd_parity(dat, 7), bus
+
+
+def create_preglobal_throttle(packer, throttle_msg, gas_tap_pedal):
+  # the car's frame whole, as Brake_Type's copy is; the driver's own pedal always goes through as it is
+  values = {s: throttle_msg[s] for s in [
+    "Throttle_Pedal",
+    "COUNTER",
+    "Signal1",
+    "Not_Full_Throttle",
+    "Signal2",
+    "Engine_RPM",
+    "Off_Throttle",
+    "Signal3",
+    "Throttle_Cruise",
+    "Throttle_Combo",
+    "Throttle_Body",
+    "Off_Throttle_2",
+    "Signal4",
+  ]}
+
+  addr, dat, bus = packer.make_can_msg("Throttle", CanBus.camera, values)
+  dat = bytearray(dat)
+  if gas_tap_pedal and dat[0] == 0:
+    dat[0] = gas_tap_pedal
+  return addr, preglobal_odd_parity(dat, 63), bus
+
+
+def preglobal_odd_parity(dat, parity_bit):
+  # the pre-global car's messages keep the whole frame's parity odd, and the camera faults on a frame that is not
   dat = bytearray(dat)
   if int.from_bytes(dat, "little").bit_count() % 2 == 0:
-    dat[0] ^= 0x80
-  return addr, bytes(dat), bus
+    dat[parity_bit // 8] ^= 1 << (parity_bit % 8)
+  return bytes(dat)
 
 
 def create_preglobal_es_status(packer, es_status_msg, long_active, braking, cruise_rpm):

@@ -563,11 +563,12 @@ class TestSubaruPreglobalCameraFrames(unittest.TestCase):
   ES_DISTANCE = ("1a2780ff000000c0", "282391ff0050002b", "d73081ff003000b7", "2823e39b00400009")
   ES_STATUS = ("0000000004000400", "00037f0489000300", "0002de05e7000200")
   BRAKE_TYPE = ("0005c00f4023df", "8005c00f142788", "8005e00f6427b7", "0005e00f006773", "8005c00f506324")
+  THROTTLE = ("0041f003100b16a0", "0042f703100b1620", "0040f30514141da0", "1344f503100b17a0", "2148fd0310211720")
 
   def setUp(self):
     dbc = DBC["SUBARU_OUTBACK_PREGLOBAL_2018"][Bus.pt]
     self.packer = CANPacker(dbc)
-    self.parser = CANParser(dbc, [("ES_Brake", 20), ("ES_Distance", 20), ("ES_Status", 20), ("Brake_Type", 50)], 2)
+    self.parser = CANParser(dbc, [("ES_Brake", 20), ("ES_Distance", 20), ("ES_Status", 20), ("Brake_Type", 50), ("Throttle", 100)], 2)
 
   def _parsed(self, name, addr, frame):
     self.parser.update([(0, [CanData(addr, bytes.fromhex(frame), 2)])])
@@ -598,6 +599,14 @@ class TestSubaruPreglobalCameraFrames(unittest.TestCase):
           want[0] ^= 0x80  # the parity bit
         assert (sent[0], sent[1].hex(), sent[2]) == (0xD3, want.hex(), 2)
 
+  def test_the_throttle_copy_is_the_cars_frame_and_the_tap_fills_an_empty_pedal(self):
+    for frame in self.THROTTLE:
+      v = self._parsed("Throttle", 0x140, frame)
+      assert subarucan.create_preglobal_throttle(self.packer, v, 0) == (0x140, bytes.fromhex(frame), 2)
+      tapped = subarucan.create_preglobal_throttle(self.packer, v, 5)[1]
+      assert tapped[0] == (bytes.fromhex(frame)[0] or 5) and tapped[1:7] == bytes.fromhex(frame)[1:7]
+      assert int.from_bytes(tapped, "little").bit_count() % 2 == 1
+
 
 class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
   def test_each_car_frame_is_relayed_once_with_its_counter_and_the_cameras_braking(self):
@@ -607,15 +616,18 @@ class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
     CP = CI.get_params(car, fingerprints, [], alpha_long=True, is_release=False, docs=False)
     ci = CI(CP)
     packer = CANPacker(DBC[car][Bus.pt])
-    counter, now = 177, 0
+    counter, throttle_counter, now = 177, 9, 0
     for cam_braking, accel in ((0, -2.0), (1, 0.5)):
-      relayed = []
+      relayed, throttles = [], []
       for step in range(120):
         # the car sends Brake_Type at 50 Hz, so a control frame carries none, one or two
         frames = [CanData(*packer.make_can_msg("ES_Brake", 2, {"Cruise_Brake_Active": cam_braking, "Brake_Pressure": 100 * cam_braking}))]
         for _ in range((0, 1, 1, 2)[step % 4]):
           counter = (counter + 1) % 256
           frames.append(CanData(*packer.make_can_msg("Brake_Type", 0, {"Signal2": 5, "Brake_Cruise_On": 1 - cam_braking, "COUNTER": counter})))
+        for _ in range((1, 0, 2, 1)[step % 4]):  # Throttle at 100 Hz
+          throttle_counter = (throttle_counter + 1) % 16
+          frames.append(CanData(*packer.make_can_msg("Throttle", 0, {"Throttle_Cruise": 16, "COUNTER": throttle_counter})))
         now += 10_000_000
         ci.update([(now, frames)])
         ci.CS.out.vEgo = 15.0
@@ -623,11 +635,17 @@ class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
         for _ in range(2):  # a second apply on the same car state relays nothing twice
           _, sends = ci.apply(CC, 0)
           relayed += [dat for addr, dat, bus in sends if addr == 0xD3 and bus == 2]
+          throttles += [dat for addr, dat, bus in sends if addr == 0x140 and bus == 2]
       first = relayed[0][6]
       assert [dat[6] for dat in relayed] == [(first + i) % 256 for i in range(len(relayed))], [dat[6] for dat in relayed][:12]
       assert len(relayed) >= 118, len(relayed)
       assert all((dat[5] >> 2) & 1 == cam_braking and dat[1] == 5 and len(dat) == 7 for dat in relayed), (cam_braking, accel)
-      assert all(int.from_bytes(dat, "little").bit_count() % 2 == 1 for dat in relayed), (cam_braking, accel)
+      assert all(int.from_bytes(dat, "little").bit_count() % 2 == 1 for dat in relayed + throttles), (cam_braking, accel)
+      first = throttles[0][1] & 0xF
+      assert [dat[1] & 0xF for dat in throttles] == [(first + i) % 16 for i in range(len(throttles))]
+      assert len(throttles) >= 118 and all(dat[4] == 16 for dat in throttles), len(throttles)
+      # stopped on the camera's hold with openpilot asking to go: the gas tap, and never without the hold
+      assert {dat[0] for dat in throttles} == ({0, 5} if cam_braking else {0}), (cam_braking, accel)
 
 
 class TestSubaruOutbackEngines(unittest.TestCase):
