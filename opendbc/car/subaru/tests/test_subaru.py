@@ -519,6 +519,15 @@ class TestSubaruLongHold(unittest.TestCase):
     for key in ("THROTTLE_HOLD", "RPM_HOLD", "THROTTLE_GAIN", "THROTTLE_STEP", "RPM_GAIN_UP", "THR_DECEL"):
       assert len(ascent[key + "_BP"]) == len(ascent[key + "_V"]) and ascent[key + "_BP"] == sorted(ascent[key + "_BP"]), key
 
+  def test_forester_2022_has_its_own_rpm_pair_gains_and_coastdown(self):
+    forester_2022, forester = long_tune("SUBARU_FORESTER_2022"), long_tune("SUBARU_FORESTER")
+    measured = {"THROTTLE_HOLD_V", "RPM_HOLD_V", "THROTTLE_GAIN_V", "RPM_GAIN_UP_V", "THR_DECEL_V"}
+    for key in measured:
+      assert forester_2022[key] != forester[key], key
+      assert len(forester_2022[key]) == len(forester[key]), key
+    for key in set(forester) - measured:
+      assert forester_2022[key] == forester[key], key
+
   def test_pid_accel_limits(self):
     for car in LONG_TUNE:
       ci = self._interface(car, True)

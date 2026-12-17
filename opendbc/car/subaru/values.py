@@ -451,6 +451,19 @@ _ASCENT_LONG: dict = {
   "THR_DECEL_V": [0.25, 0.21, 0.0, 0.0, 0.0, -0.05, -0.05, -0.10, -0.15, -0.20, -0.25],
 }
 
+# Stock EyeSight's own commands on a 2023 Forester, grade corrected, to 18 m/s: the throttle hold is the
+# 2019-21 car's within 130 counts, but its camera holds 180 to 400 more Cruise_RPM, asks about a third more
+# throttle per m/s^2 at 15 m/s, and the car decelerates 0.1 to 0.3 m/s^2 with the throttle closed where the
+# 2019-21 car makes 0.4 to 0.7. Above 18 m/s the RPM hold stays level until the 2019-21 table passes it.
+_FORESTER_2022_LONG: dict = {
+  **_FORESTER_LONG,
+  "THROTTLE_HOLD_V": [1818, 1985, 2000, 2080, 2100, 2200, 2267, 2467, 2608, 2636, 2701, 2765, 2883, 2999, 3142, 3203, 3216],
+  "RPM_HOLD_V": [600, 1255, 1305, 1385, 1447, 1560, 1560, 1560, 1560, 1560, 1611, 1677, 1788, 1982, 2156, 2326, 2452],
+  "THROTTLE_GAIN_V": [480, 530, 620, 760, 880, 780],
+  "RPM_GAIN_UP_V": [210, 290, 400, 510, 560, 700],
+  "THR_DECEL_V": [0.22, 0.05, -0.08, -0.12, -0.18, -0.25, -0.25, -0.23, -0.22, -0.25, -0.25],
+}
+
 LONG_TUNE: dict = {
   CAR.SUBARU_IMPREZA_2020: dict(_CROSSTREK_LONG),   # measured, 2021 Crosstrek Sport
   CAR.SUBARU_IMPREZA:      dict(_CROSSTREK_LONG),   # UNMEASURED - inherited
@@ -458,8 +471,8 @@ LONG_TUNE: dict = {
   CAR.SUBARU_ASCENT:       dict(_ASCENT_LONG),      # hold, gains, step and coastdown measured; the rest inherited
   # stock holds this car on the Forester's throttle and RPM within the scatter of 23 min of cruise on six cars; the rest inherited
   CAR.SUBARU_OUTBACK_PREGLOBAL_2018: dict(_FORESTER_LONG),
-  # its camera's ES_Brake, ES_Distance and ES_Status are the gen1 frames bit for bit (50 public segments); tables inherited
-  CAR.SUBARU_FORESTER_2022: dict(_FORESTER_LONG),
+  # its camera's ES_Brake, ES_Distance and ES_Status are the gen1 frames bit for bit (50 public segments)
+  CAR.SUBARU_FORESTER_2022: dict(_FORESTER_2022_LONG),
 }
 
 
