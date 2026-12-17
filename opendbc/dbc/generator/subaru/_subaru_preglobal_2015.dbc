@@ -56,11 +56,19 @@ BO_ 210 Brake_2: 8 XXX
  SG_ Right_Brake : 48|8@1+ (1,0) [0|255] "" XXX
  SG_ Left_Brake : 56|8@1+ (1,0) [0|255] "" XXX
 
-BO_ 211 Brake_Type: 8 XXX
+BO_ 211 Brake_Type: 7 XXX
+ SG_ Signal1 : 0|8@1+ (1,0) [0|255] "" XXX
+ SG_ Signal2 : 8|8@1+ (1,0) [0|255] "" XXX
+ SG_ Signal3 : 16|5@1+ (1,0) [0|31] "" XXX
  SG_ Brake_Light : 21|1@1+ (1,0) [0|1] "" XXX
+ SG_ Signal4 : 22|2@1+ (1,0) [0|3] "" XXX
+ SG_ Signal5 : 24|8@1+ (1,0) [0|255] "" XXX
  SG_ Speed_Counter : 32|8@1+ (1,0) [0|255] "" XXX
+ SG_ Signal6 : 40|2@1+ (1,0) [0|3] "" XXX
  SG_ Brake_Cruise_On : 42|1@1+ (1,0) [0|1] "" XXX
+ SG_ Signal7 : 43|3@1+ (1,0) [0|7] "" XXX
  SG_ Brake_Pedal_On : 46|1@1+ (1,0) [0|1] "" XXX
+ SG_ Signal8 : 47|1@1+ (1,0) [0|1] "" XXX
  SG_ COUNTER : 48|8@1+ (1,0) [0|255] "" XXX
 
 BO_ 212 Wheel_Speeds: 8 XXX

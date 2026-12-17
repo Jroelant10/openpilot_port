@@ -133,6 +133,7 @@ class CarState(CarStateBase):
       if self.CP.openpilotLongitudinalControl:
         self.es_brake_msg = copy.copy(cp_cam.vl["ES_Brake"])
         self.es_status_msg = copy.copy(cp_cam.vl["ES_Status"])
+        self.brake_type_msg = copy.copy(cp.vl["Brake_Type"])
     else:
       if self.CP.flags & SubaruFlags.STEER_RATE_LIMITED:
         gate_angle = abs(cp.vl["Brake_Pressure_L_R"]["Steering_Angle"])

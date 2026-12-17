@@ -59,9 +59,9 @@ class TestSubaruPreglobalReversedDriverTorqueSafety(TestSubaruPreglobalSafety):
 class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTorqueSafety, common.LongitudinalGasBrakeSafetyTest):
   SAFETY_PARAM = SubaruSafetyFlags.PREGLOBAL_REVERSED_DRIVER_TORQUE | SubaruSafetyFlags.LONG
 
-  TX_MSGS = TestSubaruPreglobalSafety.TX_MSGS + [[0x160, 0], [0x162, 0]]
-  RELAY_MALFUNCTION_ADDRS = {0: (0x164, 0x161, 0x160, 0x162)}
-  FWD_BLACKLISTED_ADDRS = {2: [0x160, 0x161, 0x162, 0x164]}
+  TX_MSGS = TestSubaruPreglobalSafety.TX_MSGS + [[0x160, 0], [0x162, 0], [0xD3, 2]]
+  RELAY_MALFUNCTION_ADDRS = {0: (0x164, 0x161, 0x160, 0x162), 2: (0xD3,)}
+  FWD_BLACKLISTED_ADDRS = {2: [0x160, 0x161, 0x162, 0x164], 0: [0xD3]}
 
   GEN1 = test_subaru.TestSubaruLongitudinalSafetyBase
   MIN_GAS = GEN1.MIN_GAS
@@ -96,6 +96,17 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
 
   def test_rpm_safety_check(self):
     self._generic_limit_safety_check(self._send_rpm_msg, 0, self.MAX_RPM, 0, 2**16, 1)
+
+  def _brake_type_msg(self, bus, cruise_braking, pedal):
+    return self.packer.make_can_msg_safety("Brake_Type", bus, {"Brake_Cruise_On": cruise_braking, "Brake_Pedal_On": pedal})
+
+  def test_brake_type_copy_keeps_the_pedal_honest(self):
+    for pedal in (0, 1):
+      for _ in range(10):
+        self.assertTrue(self._rx(self._brake_type_msg(0, 0, pedal)))
+      for cruise_braking in (0, 1):
+        self.assertTrue(self._tx(self._brake_type_msg(2, cruise_braking, pedal)))
+        self.assertFalse(self._tx(self._brake_type_msg(2, cruise_braking, 1 - pedal)))
 
   def _send_brake_msg(self, brake):
     return self.packer.make_can_msg_safety("ES_Brake", 0, {"Brake_Pressure": brake})

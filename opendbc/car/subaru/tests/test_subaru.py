@@ -562,11 +562,12 @@ class TestSubaruPreglobalCameraFrames(unittest.TestCase):
   ES_BRAKE = ("0000000000000404", "0000800000000282", "0500c000000003c8", "fa01d000000002cd")
   ES_DISTANCE = ("1a2780ff000000c0", "282391ff0050002b", "d73081ff003000b7", "2823e39b00400009")
   ES_STATUS = ("0000000004000400", "00037f0489000300", "0002de05e7000200")
+  BRAKE_TYPE = ("0005c00f4023df", "8005c00f142788", "8005e00f6427b7", "0005e00f006773", "8005c00f506324")
 
   def setUp(self):
     dbc = DBC["SUBARU_OUTBACK_PREGLOBAL_2018"][Bus.pt]
     self.packer = CANPacker(dbc)
-    self.parser = CANParser(dbc, [("ES_Brake", 20), ("ES_Distance", 20), ("ES_Status", 20)], 2)
+    self.parser = CANParser(dbc, [("ES_Brake", 20), ("ES_Distance", 20), ("ES_Status", 20), ("Brake_Type", 50)], 2)
 
   def _parsed(self, name, addr, frame):
     self.parser.update([(0, [CanData(addr, bytes.fromhex(frame), 2)])])
@@ -585,6 +586,38 @@ class TestSubaruPreglobalCameraFrames(unittest.TestCase):
       v = self._parsed("ES_Status", 0x162, frame)
       sent = subarucan.create_preglobal_es_status(self.packer, v, bool(v["Cruise_Activated"]), bool(v["Brake"]), int(v["Cruise_RPM"]))
       assert sent[1].hex() == frame
+
+  def test_the_brake_type_copy_is_the_cars_frame_with_the_cameras_braking(self):
+    for frame in self.BRAKE_TYPE:
+      v = self._parsed("Brake_Type", 0xD3, frame)
+      for cam_braking in (0, 1):
+        sent = subarucan.create_preglobal_brake_type(self.packer, int(v["COUNTER"]), v, cam_braking)
+        want = bytearray.fromhex(frame)
+        want[5] = (want[5] & ~0x04) | (cam_braking << 2)
+        assert (sent[0], sent[1].hex(), sent[2]) == (0xD3, want.hex(), 2)
+
+
+class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
+  def test_the_camera_is_told_its_own_braking_not_openpilots(self):
+    car = "SUBARU_OUTBACK_PREGLOBAL_2018"
+    CI = interfaces[car]
+    fingerprints = dict.fromkeys(range(7), {})
+    CP = CI.get_params(car, fingerprints, [], alpha_long=True, is_release=False, docs=False)
+    ci = CI(CP)
+    packer = CANPacker(DBC[car][Bus.pt])
+    for cam_braking, accel in ((0, -2.0), (1, 0.5)):
+      frames = [CanData(*packer.make_can_msg("ES_Brake", 2, {"Cruise_Brake_Active": cam_braking, "Brake_Pressure": 100 * cam_braking})),
+                CanData(*packer.make_can_msg("Brake_Type", 0, {"Signal2": 5, "Brake_Cruise_On": 1 - cam_braking}))]
+      for _ in range(2):  # the parser drops the first frame after construction
+        ci.update([(0, frames)])
+      ci.CS.out.vEgo = 15.0
+      CC = structs.CarControl(enabled=True, longActive=True, actuators=structs.CarControl.Actuators(accel=accel)).as_reader()
+      copies = []
+      for _ in range(300):
+        _, sends = ci.apply(CC, 0)
+        copies += [dat for addr, dat, bus in sends if addr == 0xD3 and bus == 2]
+      assert len(copies) == 150
+      assert all((dat[5] >> 2) & 1 == cam_braking and dat[1] == 5 and len(dat) == 7 for dat in copies), (cam_braking, accel)
 
 
 class TestSubaruOutbackEngines(unittest.TestCase):

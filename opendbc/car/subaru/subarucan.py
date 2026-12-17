@@ -460,6 +460,27 @@ def create_preglobal_es_brake(packer, es_brake_msg, long_active, brake_value, br
   return packer.make_can_msg("ES_Brake", CanBus.main, values)
 
 
+def create_preglobal_brake_type(packer, frame, brake_type_msg, cam_brake_active):
+  values = {s: brake_type_msg[s] for s in [
+    "Signal1",
+    "Signal2",
+    "Signal3",
+    "Brake_Light",
+    "Signal4",
+    "Signal5",
+    "Speed_Counter",
+    "Signal6",
+    "Signal7",
+    "Brake_Pedal_On",
+    "Signal8",
+  ]}
+
+  values["COUNTER"] = frame % 0x100
+  values["Brake_Cruise_On"] = int(cam_brake_active)
+
+  return packer.make_can_msg("Brake_Type", CanBus.camera, values)
+
+
 def create_preglobal_es_status(packer, es_status_msg, long_active, braking, cruise_rpm):
   values = {
     "COUNTER": es_status_msg["COUNTER"],
