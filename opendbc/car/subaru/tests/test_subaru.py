@@ -364,8 +364,7 @@ class TestSubaruCameraSoftDisable(unittest.TestCase):
 
 
 class TestSubaruCameraCopies(unittest.TestCase):
-  def _interface(self):
-    car = "SUBARU_FORESTER"
+  def _interface(self, car="SUBARU_FORESTER"):
     CarInterface = interfaces[car]
     fingerprints = dict.fromkeys(range(7), {})
     CP = CarInterface.get_params(car, fingerprints, [], alpha_long=True, is_release=False, docs=False)
@@ -413,6 +412,13 @@ class TestSubaruCameraCopies(unittest.TestCase):
         assert d[5] == expected, (cam_throttle, pedal)
         assert d[6] == (expected if pedal == 0 else 77), (cam_throttle, pedal)
         assert int.from_bytes(d[2:4], "little") & 0x1FFF == 1500
+
+  def test_throttle_copy_answers_as_each_cars_own_engine_does(self):
+    for car, expected in (("SUBARU_FORESTER", 35), ("SUBARU_IMPREZA_2020", 55), ("SUBARU_IMPREZA", 56), ("SUBARU_ASCENT", 31)):
+      ci, packer = self._interface(car)
+      frames = [CanData(*packer.make_can_msg("ES_Distance", 2, {"Cruise_Throttle": 2800})),
+                CanData(*packer.make_can_msg("Throttle", 0, {}))]
+      assert {d[5] for d in self._copies(ci, frames, 0x40, 3)} == {expected}, car
 
   def _tap(self, ci, packer, brake_last, throttle_last, v_ego=0.0, cam_brake=1, driver_pedal=0):
     frames = [CanData(*packer.make_can_msg("ES_Brake", 2, {"Cruise_Brake_Active": cam_brake, "Brake_Pressure": 297 * cam_brake})),
