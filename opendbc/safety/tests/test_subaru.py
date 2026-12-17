@@ -663,6 +663,14 @@ class TestSubaruGen1AngleLongitudinalSafety(TestSubaruLongitudinalSafetyBase, Te
                                             SubaruMsg.ES_DashStatus, SubaruMsg.ES_LKAS_State, SubaruMsg.ES_Infotainment],
                            SUBARU_MAIN_BUS: [SubaruMsg.Brake_Status, SubaruMsg.Throttle]}
 
+  def test_the_cars_own_frames_satisfy_every_rx_check(self):
+    for counter in range(2):
+      for name, bus in (("Throttle", SUBARU_MAIN_BUS), ("Steering_Torque", SUBARU_MAIN_BUS), ("Wheel_Speeds", SUBARU_MAIN_BUS),
+                        ("Brake_Status", SUBARU_MAIN_BUS), ("Steering_2", SUBARU_MAIN_BUS), ("ES_Status", SUBARU_CAM_BUS),
+                        ("ES_LKAS_State", SUBARU_CAM_BUS), ("ES_Brake", SUBARU_CAM_BUS)):
+        self.assertTrue(self._rx(self.packer.make_can_msg_safety(name, bus, {"COUNTER": counter})), name)
+    self.assertTrue(self.safety.safety_config_valid())
+
   def _set_speed(self, speed):
     # the angle tests' _speed_msg takes m/s
     for _ in range(6):

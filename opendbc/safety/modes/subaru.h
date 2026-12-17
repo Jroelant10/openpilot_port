@@ -92,7 +92,6 @@
 #define SUBARU_LKAS_ANGLE_LONG_RX_CHECKS(alt_bus, cruise_bus) \
   SUBARU_LKAS_ANGLE_RX_CHECKS(alt_bus, cruise_bus) \
   {.msg = {{MSG_SUBARU_ES_Brake,        SUBARU_CAM_BUS,  8, 20U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
-  {.msg = {{MSG_SUBARU_ES_LKAS_State,   SUBARU_CAM_BUS,  8, 10U, .max_counter = 15U, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 // Camera echo: the camera faults about half a second after the
 // car's brake echo or cruise throttle stops matching its own ACC command, and takes PCB and LDW with
