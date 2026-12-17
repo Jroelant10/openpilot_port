@@ -570,6 +570,7 @@ FW_VERSIONS = {
       b'\xd5"`0\x07',
       b'\xd5"a0\x07',
       b'\xf1"`q\x07',
+      b'\xf1"ap\x07',
       b'\xf1"aq\x07',
       b'\xfa"`p\x07',
       b'\xfa"ap\x07',
