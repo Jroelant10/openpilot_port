@@ -418,11 +418,29 @@ _FORESTER_LONG: dict = {
   "THR_DECEL_V": [0.22, 0.05, -0.37, -0.47, -0.65, -0.71, -0.63, -0.55, -0.49, -0.47, -0.51],
 }
 
+# Stock EyeSight's own commands on comma's public segments, 34 cars. They carry no pitch, so nothing here is
+# grade corrected: the same fit on the public Foresters reads the Forester's hold table about 50 counts low
+# and its gains within a third above 5 m/s. Its coastdown does not reproduce at all, so the Crosstrek's stays.
+# The hold pair, the gains and the step come from the same frames; swap them together.
+_ASCENT_LONG: dict = {
+  **_CROSSTREK_LONG,
+  "THROTTLE_HOLD_BP": [0.0, 8.0, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 29.0, 31.0, 34.0, 39.0],
+  "THROTTLE_HOLD_V": [1818, 1990, 2311, 2427, 2540, 2601, 2651, 2673, 2764, 2838, 2964, 3077, 3215, 3369, 3633],
+  "RPM_HOLD_BP": [0.0, 8.0, 11.0, 13.0, 15.0, 17.0, 19.0, 21.0, 23.0, 25.0, 27.0, 29.0, 31.0, 34.0, 39.0],
+  "RPM_HOLD_V": [600, 1134, 1210, 1233, 1279, 1313, 1359, 1389, 1456, 1591, 1784, 1859, 2057, 2267, 2446],
+  "THROTTLE_GAIN_BP": [1.5, 4.25, 6.75, 9.5, 13.25, 18.5, 25.75, 36.0],  # m/s
+  "THROTTLE_GAIN_V": [848, 663, 881, 1033, 1140, 1256, 1100, 1125],
+  "THROTTLE_STEP_BP": [1.5, 4.25, 6.75, 9.5, 13.25],  # m/s
+  "THROTTLE_STEP_V": [319, 83, 112, 80, 0],
+  "RPM_GAIN_UP_BP": [5.5, 11.75, 22.75],  # m/s
+  "RPM_GAIN_UP_V": [397, 680, 824],
+}
+
 LONG_TUNE: dict = {
   CAR.SUBARU_IMPREZA_2020: dict(_CROSSTREK_LONG),   # measured, 2021 Crosstrek Sport
   CAR.SUBARU_IMPREZA:      dict(_CROSSTREK_LONG),   # UNMEASURED - inherited
   CAR.SUBARU_FORESTER:     dict(_FORESTER_LONG),    # hold pair measured, 2021 Forester; the rest inherited
-  CAR.SUBARU_ASCENT:       dict(_CROSSTREK_LONG),   # UNMEASURED - inherited
+  CAR.SUBARU_ASCENT:       dict(_ASCENT_LONG),      # hold pair, gains and step from public segments; the rest inherited
 }
 
 
