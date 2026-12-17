@@ -77,6 +77,10 @@
 // used to represent floating point vehicle speed in a sample_t
 #define VEHICLE_SPEED_FACTOR 1000.0f
 #define MAX_RT_INTERVAL 250000U
+// Subaru camera copies: pedal values the panda saw in the last 100 ms
+#define SUBARU_PEDAL_HISTORY_LEN 10U
+// the camera's AEB stays blocked under openpilot longitudinal
+#define ALT_EXP_DISABLE_STOCK_AEB 2
 
 // Conversions
 #define KPH_TO_MS (1.0f / 3.6f)
@@ -341,6 +345,15 @@ typedef struct {
   bool volkswagen_resume_button_prev;
   bool volkswagen_brake_pedal_switch;
   bool volkswagen_brake_pressure_detected;
+
+  // Subaru openpilot longitudinal, see modes/subaru.h
+  uint8_t subaru_throttle_pedal[SUBARU_PEDAL_HISTORY_LEN];
+  uint8_t subaru_throttle_pedal_idx;
+  bool subaru_brake_pedal[SUBARU_PEDAL_HISTORY_LEN];
+  uint8_t subaru_brake_pedal_idx;
+  bool subaru_stock_aeb;
+  bool subaru_collision_warning;
+  int subaru_brake;
 } SafetyState;
 
 typedef struct {
@@ -389,6 +402,7 @@ typedef struct {
 
   bool volkswagen_longitudinal;
   bool volkswagen_meb_alt_crc;
+  bool subaru_longitudinal;
 } SafetySetup;
 
 typedef struct {

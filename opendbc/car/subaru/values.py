@@ -9,9 +9,162 @@ from opendbc.car.fw_query_definitions import FwQueryConfig, Request, StdQueries,
 Ecu = CarParams.Ecu
 
 
+# ---------------------------------------------------------------------------------------------
+# Longitudinal tuning, per model.
+#
+# Every number here was measured on a 2021 Crosstrek Sport (SUBARU_IMPREZA_2020). These are plant
+# properties - mass, CVT calibration, aero, torque-converter creep - so they do NOT transfer
+# between models: an Ascent is some 600 kg heavier than a Crosstrek and will want its own tables.
+# Each supported platform gets its own copy, and the copies start identical, so a model can be
+# tuned again from tester data in isolation without disturbing the one that is known good.
+#
+# UNMEASURED platforms are marked below. Until a platform has its own data it runs Crosstrek
+# numbers, which is one reason this stays alpha-longitudinal.
+#
+# One entry is not free to diverge upward: THROTTLE_MAX_V is mirrored by the panda in
+# SUBARU_MAX_GAS_LOOKUP (opendbc/safety/modes/subaru.h), and the panda is handed safety flags,
+# not a fingerprint - it enforces ONE curve for every Subaru. A model may clip below that freely;
+# a model needing MORE counts for the same acceleration cannot be served without raising the
+# shared ceiling for everyone, which is a safety-model change rather than a retune.
+# ---------------------------------------------------------------------------------------------
+_CROSSTREK_LONG: dict = {
+  # The per-car lever on how briskly the car answers a speed-up request. 0.6 railed 17.2% of the
+  # time below 30 mph; 1.2 cleared that above 30 but still railed 36.3% at 10-20 mph and 18.7% at
+  # 20-30. Read off longitudinalPlan, which this does not clip, the demand peaked at 1.52 over a
+  # whole drive and never passed 1.43 in either railing band - it is already bounded by the
+  # planner's own A_CRUISE_MAX_VALS, which peaks at 1.6. Matching that stops the per-car value
+  # shadowing the shared envelope, and stays inside the throttle channel's own speed-dependent
+  # ceiling of 2.0 m/s^2 - see THROTTLE_MAX_BP / THROTTLE_MAX_V. The Forester, whose tables
+  # deliver what is asked, runs at the ceiling itself.
+  "ACCEL_MAX": 1.6,  # m/s^2
+  # The count that yields 2.0 m/s^2 at each speed, which is the same curve the panda enforces in
+  # SUBARU_MAX_GAS_LOOKUP (opendbc/safety/modes/subaru.h). A flat ceiling cannot bound acceleration
+  # here, because the throttle needed merely to hold a speed rises with it, so the headroom above
+  # hold - the part that accelerates - shrinks as speed rises: the old flat 3400 allowed +3.96
+  # m/s^2 from rest and only +0.77 at 65 mph, which is why hills felt dead.
+  # The panda evaluates this same curve one m/s further along, so a command clipped here is always
+  # inside what the safety model will accept rather than sitting exactly on its edge.
+  "THROTTLE_MAX_BP": [0.0,  15.0, 29.0],  # m/s
+  "THROTTLE_MAX_V": [2618, 3514, 4250],  # counts
+
+  # Throttle and CVT RPM required to hold speed. Fitted from 29k engaged samples. kp is 0 on this
+  # plant, so the integrator is the whole feedback path and an error here does not show up as a
+  # tracking error - it becomes a permanent standing offset in the integrator.
+  "THROTTLE_HOLD_BP": [0.0, 3.0, 5.0, 9.0, 13.0, 15.0, 17.0, 19.0, 21.0, 25.0, 29.0, 32.5],
+  "THROTTLE_HOLD_V": [1818, 1870, 1920, 1950, 2030, 2110, 2350, 2380, 2520, 2660, 2870, 3020],
+  # Counts per m/s^2 for acceleration, speed indexed: CVT gearing makes the car far more
+  # responsive at low speed, by a factor of 1.75 across the range. Regressed from
+  # throttle-above-hold against achieved accel over 46k engaged samples at the measured 0.60 s lag.
+  "THROTTLE_GAIN_BP": [1.0, 3.0, 5.5,  8.0, 11.0, 15.5, 21.5],  # m/s
+  "THROTTLE_GAIN_V": [400, 510, 550,  610,  800,  690,  690],
+  # Stock steps its throttle the moment it starts accelerating and adds the slope on top: the
+  # intercepts of the gain fit, 170 to 450 counts up to 11 m/s on the Forester
+  # (subaru-forester-long-gains.md). Without it the loop pins at its 1.6 m/s^2 limit in a
+  # pull-away and the car delivers about 1.0.
+  "THROTTLE_STEP_BP": [0.0],  # m/s
+  "THROTTLE_STEP_V": [0],  # counts, reached once the request passes THROTTLE_STEP_FULL_AT
+  # Stock closes the throttle entirely for any deceleration below 8 m/s, and from 8 m/s up its cut
+  # reaches the engine-brake floor by -0.7 m/s^2 (subaru-forester-long-gains.md), so the cut is
+  # the span from hold to floor divided by this acceleration. A flat gain left 1000 to 1700
+  # counts open at highway speed and the brake made up the difference.
+  "THROTTLE_DECEL_FLOOR_BP": [5.0, 8.0, 11.0],  # m/s
+  "THROTTLE_DECEL_FLOOR_V": [0.15, 0.25, 0.7],  # m/s^2 at which the throttle reaches the floor
+  # Fraction of the throttle-above-idle kept while a deceleration is requested. Below about 1 m/s
+  # the hold table and the torque converter together drive the car forward against its own brake,
+  # delivering 17% of the request. Ramped out entirely by 3 m/s, where delivery is already 83-85%.
+  "THR_DECEL_CUT_BP": [1.0, 3.0],  # m/s
+  "THR_DECEL_CUT_V": [0.0, 1.0],
+  # Deceleration the closed throttle makes on its own, per speed. Measured from 3822 coastdown
+  # samples - driver off both pedals, cruise and openpilot long off - which is the only way to
+  # observe it: this controller never coasts, since the brake engages the moment the throttle
+  # floors, so no closed-throttle zero-brake sample exists in its own data. Gravity is removed by
+  # ADDING g*sin(pitch), because aEgo carries -g*sin (slope of aEgo on g*sin(pitch) = -1.04).
+  #   v m/s     1     3     5     7     9    12    16    20    24    28
+  #   a       +.21  -.24  -.28  -.33  -.40  -.44  -.44  -.52  -.55  -.62
+  # The old table asserted -0.65 from 5 m/s up. Engine braking does not reach that until ~27 m/s,
+  # so between 5 and 20 m/s the brake was being credited up to 0.37 m/s^2 the throttle never
+  # produced, and 171 counts per m/s^2 of brake was withheld - worst in the 11-25 mph band where a
+  # stop is approached. That is the same double-count defect as before, in the other direction.
+  "THR_DECEL_BP": [0.0,  1.0,  3.0,   5.0,   7.0,   9.0,   12.0,  16.0,  20.0,  24.0,  28.0],
+  "THR_DECEL_V": [0.25, 0.21, -0.24, -0.28, -0.33, -0.40, -0.44, -0.44, -0.52, -0.55, -0.62],
+  # Re-measured 2026-09-15 against what the stock camera commands at steady cruise. The five flat
+  # 2034 entries were 515-624 rpm HIGH at 18-26 m/s (n >= 112 stock frames at every point from
+  # 15 m/s up), which is plant gain the integrator then has to fight - the mid-speed abruptness.
+  # The dip at 20 relative to 16 is real CVT behavior, not a typo: the ratio talls out as speed
+  # rises. Values BELOW 15 m/s are deliberately UNCHANGED - EyeSight's ACC was never active below
+  # 5.86 m/s in 438 segments, so there is no stock support down there, and the proposed low-speed
+  # raise would have pushed +0.29 to +0.40 m/s^2 of extra forward authority into exactly the
+  # stop-and-go regime where the car already creeps into leads.
+  # Cruise_RPM and Cruise_Throttle are a coupled pair: only their JOINT delivery is identified, so
+  # neither table can be refitted alone. Retune both together or neither.
+  "RPM_HOLD_BP": [0.0, 8.0, 10.0, 16.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.5],
+  "RPM_HOLD_V": [600,  600,  901, 1486, 2020, 2034, 2034, 2034, 2034, 2198, 2198],
+  # Asymmetric: the car needs more ratio to accelerate than to give back. Scored sample by sample
+  # against stock's own command, and corroborated by stock's median margin over hold per accel bin.
+  "RPM_GAIN_UP_BP": [0.0],  # m/s
+  "RPM_GAIN_UP_V": [1500],
+  "RPM_GAIN_DOWN": 700,
+  # The DOWN limit stops the ratio request collapsing in a step; stock respects it 99% of the time
+  # and never exceeds it while decelerating hard, so it cannot blunt a real deceleration. The UP
+  # limit is loose enough to catch only genuine discontinuities, well above the natural slew.
+  "RPM_RATE_UP": 2000.0,  # counts per second
+  "RPM_RATE_DOWN": 400.0,
+  # EyeSight commands 0 rather than a handful of counts, and the car's Brake_Status feedback
+  # confirms the hydraulics really do actuate on 1-10 count commands, so those are genuine drag.
+  # Zeroing below this takes engaged brake duty from 65.7% to 26.5% with no loss of authority
+  # anywhere it matters - the median brake at -2.0 m/s^2 is unchanged.
+  "BRAKE_DEADBAND": 30,
+  # Release lower than engage, so a steady small request stays on. With a single threshold the
+  # brake chatters whenever the demand sits on it - 16.6 applications a minute, median 0.25 s, many
+  # of them crossing the brake-light threshold - which is most of gentle downhill braking.
+  "BRAKE_DEADBAND_RELEASE": 12,
+  # Below walking pace the torque converter creeps the car forward and the brake map, fitted at
+  # speed, asks for far too little. Applied as a floor under a decel request, never an addition, so
+  # it cannot stack with the demand above it. Sized from what the stock long build sends while
+  # completing its own stops (85-136 counts); at 100 the car still rolled the last few feet,
+  # delivering 0.69x of the request below 3.4 mph against 1.07x above 6.7.
+  "CRAWL_BRAKE_BP": [0.8, 1.5],  # m/s, ramped out so there is no step at the threshold
+  "CRAWL_BRAKE_V": [130.0, 0.0],
+  # ...and ramped in over time as well as speed. Applying the floor as a step put the full value on
+  # the car in one frame, which is the "lurch" at the end of a stop. At this rate the floor above
+  # takes 0.39 s to reach, still quick enough to close the gap the brake map leaves at a crawl.
+  "CRAWL_BRAKE_RATE": 130.0 / 0.39,  # counts per second: the floor above, reached in 0.39 s
+
+  # Whether a deceleration was requested. Hysteretic for the same reason the brake deadband is: a
+  # single threshold chatters whenever the request hovers on it, and each toggle hands the throttle
+  # back and drops the crawl floor, so the car creeps forward mid-stop. The two thresholds are far
+  # apart because the signals they separate are: a request hovering around zero peaks near
+  # +0.1 m/s^2, while a genuine pull-away passes +0.40 within one frame of the car moving.
+  "DECEL_REQ_ON": -0.05,  # m/s^2, engage
+  "DECEL_REQ_OFF": 0.35,  # m/s^2, release
+
+  # Set on CarParams in interface.py rather than read by the controller, but they are plant
+  # properties like everything else here, so they belong with the model's tables.
+  #
+  # Lag-scanned by correlating throttle-above-hold against achieved accel; the peak is at 0.60 s
+  # (r=0.76), far from the 0.15 default. Get this wrong on a new model and the loop destabilises -
+  # kp is 0, so the integrator is the only thing holding it together.
+  "LONGITUDINAL_ACTUATOR_DELAY": 0.6,   # s
+  # Closes the loop: the port commands throttle counts with no car-side feedback, so without ki
+  # any mapping error becomes a permanent speed offset. Deliberately low - the hold table already
+  # removes most of the bias, leaving the integrator to trim, and 0.6 s of delay plus a CVT makes
+  # a large ki the fast route to a limit cycle. ford uses 0.5, honda nidec 1.2/0.8/0.5.
+  "KI_BP": [0., 5., 35.],               # m/s
+  "KI_V": [0.25, 0.25, 0.2],
+  # What the car is told to hold once LongCtrlState.stopping latches. This is the shared default
+  # from interfaces.py rather than an independently fitted number, set explicitly here so it is
+  # visible and tunable per model instead of silently inherited. Validated on the Crosstrek:
+  # -2.01 commanded at a standstill, 407 brake counts, and the car holds. It is a plant property
+  # in principle - mass and torque-converter creep decide how hard a car must be held against its
+  # own idle - so a heavier model may want more. Peers differ widely: vw -0.55, honda bosch -4.0.
+  "STOP_ACCEL": -2.0,                   # m/s^2
+}
+
+
 class CarControllerParams:
   def __init__(self, CP):
     self.STEER_STEP = 2                # how often we update the steer cmd
+    self.STEER_MAX = 2047
     self.STEER_DELTA_UP = 50           # torque increase per refresh, 0.8s to max
     self.STEER_DELTA_DOWN = 70         # torque decrease per refresh
     self.STEER_DRIVER_ALLOWANCE = 60   # allowed driver torque before start limiting
@@ -26,28 +179,42 @@ class CarControllerParams:
     elif CP.carFingerprint == CAR.SUBARU_IMPREZA_2020:
       self.STEER_DELTA_UP = 35
       self.STEER_MAX = 1439
-    else:
-      self.STEER_MAX = 2047
+    elif CP.carFingerprint == CAR.SUBARU_FORESTER:
+      # the EPS slews torque at about 1300 counts/s (bench rack); a faster command only saturates its ramp.
+      # The down rate stays at the panda's: over the driver limit it blocks any frame that drops by less
+      self.STEER_DELTA_UP = 26
+
+    # Longitudinal tables resolve per model; see LONG_TUNE below. Cars that cannot enable
+    # openpilot longitudinal build this class for the lateral limits above and never read them.
+    for _k, _v in long_tune(CP.carFingerprint).items():
+      setattr(self, _k, _v)
+
+  # Not a comfort knob - it bounds lead-following and emergency braking too, so it is shared
+  # across models and stays at the opendbc default.
+  ACCEL_MIN = -3.5  # m/s^2
 
   THROTTLE_MIN = 808
-  THROTTLE_MAX = 3400
+  # Absolute ceiling, at the top of what stock EyeSight itself commands. The speed-indexed
+  # THROTTLE_MAX_BP / THROTTLE_MAX_V binds below it almost everywhere.
+  THROTTLE_MAX = 4100
 
-  THROTTLE_INACTIVE     = 1818   # corresponds to zero acceleration
-  THROTTLE_ENGINE_BRAKE = 808    # while braking, eyesight sets throttle to this, probably for engine braking
+  THROTTLE_INACTIVE = 1818  # corresponds to zero acceleration
+  THROTTLE_ENGINE_BRAKE = 808  # while braking, eyesight sets throttle to this, probably for engine braking
 
   BRAKE_MIN = 0
-  BRAKE_MAX = 600                # about -3.5m/s2 from testing
+  BRAKE_MAX = 600  # about -3.5m/s2 from testing
+  # The lamps, and the cluster's drawing of them, follow the camera's rule, so a brake hovering near one
+  # count cannot flash them; above a crawl the camera keeps them dark while its braking barely slows the
+  # car, as when holding speed downhill.
+  BRAKE_LAMP_ON = 80
+  BRAKE_LAMP_OFF = 20
+  BRAKE_LAMP_DELAY = 0.4  # s
+  BRAKE_LAMP_DECEL_ON = -0.7  # m/s^2 of aEgo to light them
+  BRAKE_LAMP_DECEL_OFF = -0.4  # m/s^2 to keep them lit
+  BRAKE_LAMP_DECEL_V = (5.0, 6.0)  # m/s, below which the counts alone decide; a band so a speed held near it cannot flicker them
 
   RPM_MIN = 0
   RPM_MAX = 3600
-
-  RPM_INACTIVE = 600             # a good base rpm for zero acceleration
-
-  THROTTLE_LOOKUP_BP = [0, 2]
-  THROTTLE_LOOKUP_V = [THROTTLE_INACTIVE, THROTTLE_MAX]
-
-  RPM_LOOKUP_BP = [0, 2]
-  RPM_LOOKUP_V = [RPM_INACTIVE, RPM_MAX]
 
   BRAKE_LOOKUP_BP = [-3.5, 0]
   BRAKE_LOOKUP_V = [BRAKE_MAX, BRAKE_MIN]
@@ -68,7 +235,8 @@ class SubaruFlags(IntFlag):
   # Static flags
   GLOBAL_GEN2 = 4
 
-  # Cars that temporarily fault when steering angle rate is greater than some threshold.
+  # Cars whose EPS temporarily faults when the steering angle rate is greater than some threshold, and when
+  # LKAS_Request is held above ~92 deg without the driver's torque on the wheel.
   # Appears to be all torque-based cars produced around 2019 - present
   STEER_RATE_LIMITED = 8
   PREGLOBAL = 16
@@ -212,6 +380,59 @@ class CAR(Platforms):
     SUBARU_ASCENT.specs,
     flags=SubaruFlags.LKAS_ANGLE,
   )
+
+# Measured on a 2021 Forester from stock EyeSight's own Cruise_Throttle and Cruise_RPM. The hold pair
+# is the zero-pitch intercept per 1 m/s bin over 1.01M steady frames, two devices agreeing within
+# 50 counts; below 8 m/s EyeSight never holds (no ACC under 20 mph), so the stock inactive values
+# stay, and 38 m/s is the top of the corpus. The gains are the slope of stock's command above that
+# hold against the pitch-corrected acceleration it achieved 300 ms later, per speed band, from the
+# medians of 0.2 m/s^2 bins over 690k frames, and the coastdown from 98k free-rolling ones
+# (~/projects/docs/subaru-forester-long-gains.md).
+# Stock also steps its throttle by 170-480 counts the moment it starts accelerating (the step
+# table) and closes the throttle to 808 outright by -0.7 m/s^2 at every speed (the decel floor).
+# All the tables come from the same frames; swap them together.
+_FORESTER_LONG: dict = {
+  **_CROSSTREK_LONG,
+  "THROTTLE_HOLD_BP": [0.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0, 38.0],
+  "THROTTLE_HOLD_V": [1818, 1876, 1958, 1980, 2119, 2157, 2267, 2467, 2608, 2636, 2701, 2765, 2883, 2999, 3142, 3203, 3216],
+  "RPM_HOLD_BP": [0.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0, 38.0],
+  "RPM_HOLD_V": [600, 1066, 1095, 1116, 1152, 1169, 1193, 1264, 1334, 1456, 1611, 1677, 1788, 1982, 2156, 2326, 2452],
+  "THROTTLE_GAIN_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5],  # m/s
+  "THROTTLE_GAIN_V": [480, 615, 600, 895, 650, 780],
+  "THROTTLE_STEP_BP": [3.0, 5.5, 8.0, 11.0, 15.5],  # m/s
+  "THROTTLE_STEP_V": [173, 222, 447, 300, 0],
+  # The shared envelope and the panda's gas ceiling, which Experimental mode asks for in a
+  # pull-away (the 1.6 above was matched to the cruise profile and pinned the loop while the
+  # car delivered 1.6 to 1.9: subaru-forester-long-gains.md). Stock pulls away at 2.2 to 2.4.
+  "ACCEL_MAX": 2.0,  # m/s^2
+  "RPM_GAIN_UP_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5],  # m/s
+  "RPM_GAIN_UP_V": [210, 330, 450, 650, 1150, 1350],
+  "RPM_GAIN_DOWN": 100,
+  # Engine braking, measured the way the Crosstrek's was but on 98k frames: both pedals up for a
+  # full second, cruise off, gravity removed, parked frames excluded. Roughly twice the Crosstrek's
+  # from 3 to 12 m/s and slightly less above 20, peaking in the middle rather than rising with
+  # speed, which is the CVT talling out as aero drag takes over. Creep at a standstill is the same.
+  # The port credits this to the closed throttle before sizing the brake, so the old numbers had it
+  # adding brake for decelerations the closed throttle already covered.
+  "THR_DECEL_BP": [0.0,  1.0,  3.0,   5.0,   7.0,   9.0,   12.0,  16.0,  20.0,  24.0,  28.0],
+  "THR_DECEL_V": [0.22, 0.05, -0.37, -0.47, -0.65, -0.71, -0.63, -0.55, -0.49, -0.47, -0.51],
+}
+
+LONG_TUNE: dict = {
+  CAR.SUBARU_IMPREZA_2020: dict(_CROSSTREK_LONG),   # measured, 2021 Crosstrek Sport
+  CAR.SUBARU_IMPREZA:      dict(_CROSSTREK_LONG),   # UNMEASURED - inherited
+  CAR.SUBARU_FORESTER:     dict(_FORESTER_LONG),    # hold pair measured, 2021 Forester; the rest inherited
+  CAR.SUBARU_ASCENT:       dict(_CROSSTREK_LONG),   # UNMEASURED - inherited
+}
+
+
+def long_tune(candidate) -> dict:
+  """The longitudinal tables for a platform.
+
+  Cars that cannot enable openpilot longitudinal - preglobal, gen2, hybrid, angle-LKAS - still
+  build CarParams and CarControllerParams for the lateral limits, so this falls back rather than
+  raising. They never read a value from it."""
+  return LONG_TUNE.get(candidate, _CROSSTREK_LONG)
 
 
 SUBARU_VERSION_REQUEST = bytes([uds.SERVICE_TYPE.READ_DATA_BY_IDENTIFIER]) + \
