@@ -479,7 +479,12 @@ def create_preglobal_brake_type(packer, brake_type_msg, cam_brake_active):
 
   values["Brake_Cruise_On"] = int(cam_brake_active)
 
-  return packer.make_can_msg("Brake_Type", CanBus.camera, values)
+  addr, dat, bus = packer.make_can_msg("Brake_Type", CanBus.camera, values)
+  # bit 7 keeps the frame's parity odd, and the camera faults on a frame that is not
+  dat = bytearray(dat)
+  if int.from_bytes(dat, "little").bit_count() % 2 == 0:
+    dat[0] ^= 0x80
+  return addr, bytes(dat), bus
 
 
 def create_preglobal_es_status(packer, es_status_msg, long_active, braking, cruise_rpm):

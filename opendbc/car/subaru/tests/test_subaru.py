@@ -593,7 +593,9 @@ class TestSubaruPreglobalCameraFrames(unittest.TestCase):
       for cam_braking in (0, 1):
         sent = subarucan.create_preglobal_brake_type(self.packer, v, cam_braking)
         want = bytearray.fromhex(frame)
-        want[5] = (want[5] & ~0x04) | (cam_braking << 2)
+        if cam_braking != v["Brake_Cruise_On"]:
+          want[5] ^= 0x04
+          want[0] ^= 0x80  # the parity bit
         assert (sent[0], sent[1].hex(), sent[2]) == (0xD3, want.hex(), 2)
 
 
@@ -625,6 +627,7 @@ class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
       assert [dat[6] for dat in relayed] == [(first + i) % 256 for i in range(len(relayed))], [dat[6] for dat in relayed][:12]
       assert len(relayed) >= 118, len(relayed)
       assert all((dat[5] >> 2) & 1 == cam_braking and dat[1] == 5 and len(dat) == 7 for dat in relayed), (cam_braking, accel)
+      assert all(int.from_bytes(dat, "little").bit_count() % 2 == 1 for dat in relayed), (cam_braking, accel)
 
 
 class TestSubaruOutbackEngines(unittest.TestCase):
