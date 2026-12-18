@@ -379,7 +379,7 @@ class CAR(Platforms):
     flags=SubaruFlags.LKAS_ANGLE,
   )
   SUBARU_OUTBACK_2023 = SubaruGen2PlatformConfig(
-    [SubaruCarDocs("Subaru Outback 2023", "All", car_parts=CarParts.common([CarHarness.subaru_d]))],
+    [SubaruCarDocs("Subaru Outback 2023-25", "All", car_parts=CarParts.common([CarHarness.subaru_d]))],
     SUBARU_OUTBACK.specs,
     flags=SubaruFlags.LKAS_ANGLE,
   )
@@ -388,8 +388,16 @@ class CAR(Platforms):
     SUBARU_ASCENT.specs,
     flags=SubaruFlags.LKAS_ANGLE,
   )
+  SUBARU_LEGACY_2025 = SubaruGen2PlatformConfig(
+    [SubaruCarDocs("Subaru Legacy 2025", "All", car_parts=CarParts.common([CarHarness.subaru_d]))],
+    SUBARU_OUTBACK.specs,
+    flags=SubaruFlags.LKAS_ANGLE,
+  )
   SUBARU_CROSSTREK_2025 = SubaruGen2PlatformConfig(
-    [SubaruCarDocs("Subaru Crosstrek 2025", "All", car_parts=CarParts.common([CarHarness.subaru_d]))],
+    [
+      SubaruCarDocs("Subaru Crosstrek 2024-25", "All", car_parts=CarParts.common([CarHarness.subaru_d])),
+      SubaruCarDocs("Subaru Impreza 2024-25", "All", car_parts=CarParts.common([CarHarness.subaru_d])),
+    ],
     CarSpecs(wheelbase=2.67, steerRatio=13),
     flags=SubaruFlags.LKAS_ANGLE,
   )
