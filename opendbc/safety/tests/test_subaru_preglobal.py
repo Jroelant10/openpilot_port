@@ -149,6 +149,75 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
   def _send_rpm_msg(self, rpm):
     return self.packer.make_can_msg_safety("ES_Status", 0, {"Cruise_RPM": rpm})
 
+  def _cam_brake_msg(self, pressure, **stage):
+    return self.packer.make_can_msg_safety("ES_Brake", 2, {"Brake_Pressure": pressure, **stage})
+
+  def _cam_burst_forwarded(self):
+    forwarded = [self.safety.safety_fwd_hook(2, addr) == 0 for addr in (0x160, 0x161, 0x162)]
+    self.assertEqual(1, len(set(forwarded)), forwarded)
+    return forwarded[0]
+
+  def _ours_accepted(self):
+    accepted = [self._tx(self._send_brake_msg(100)), self._tx(self._send_rpm_msg(1000)), self._tx(self._send_gas_msg(self.INACTIVE_GAS + 1))]
+    self.assertEqual(1, len(set(accepted)), accepted)
+    return accepted[0]
+
+  def test_stock_aeb_passthrough(self):
+    """The camera's ES_Distance, ES_Brake and ES_Status are forwarded and openpilot's refused, from its
+    pre-collision braking asking at least openpilot's brake until the event has ended and it asks no more."""
+    self.safety.set_controls_allowed(True)
+    self.assertTrue(self._rx(self._pcm_status_msg(True)))
+    self.assertTrue(self._rx(self._cam_brake_msg(0)))
+    self.assertFalse(self._cam_burst_forwarded())
+    self.assertTrue(self._ours_accepted())
+
+    # its own cruise braking is not handed over, at any pressure
+    self.assertTrue(self._rx(self._cam_brake_msg(600, Cruise_Brake_Active=1, Cruise_Activated=1)))
+    self.assertFalse(self._cam_burst_forwarded())
+
+    # a weaker stock request never replaces a stronger one of ours, nor does a stage without pressure
+    self.assertTrue(self._rx(self._cam_brake_msg(50, PCB_Braking=1)))
+    self.assertFalse(self._cam_burst_forwarded())
+    self.assertTrue(self._tx(self._send_brake_msg(0)))
+    self.assertTrue(self._rx(self._cam_brake_msg(0, PCB_Braking=1)))
+    self.assertFalse(self._cam_burst_forwarded())
+
+    for stage in ({"PCB_Braking": 1}, {"PCB_Warning": 1}, {"PCB_Warning_2": 1}, {"PCB_Braking": 1, "PCB_Full": 1, "PCB_Full_2": 1}):
+      with self.subTest(stage=stage):
+        self.assertTrue(self._tx(self._send_brake_msg(100)))
+        self.assertTrue(self._rx(self._cam_brake_msg(1111, **stage)))
+        self.assertTrue(self._cam_burst_forwarded())
+        self.assertFalse(self._ours_accepted())
+        # the stage ends with the camera still above openpilot's last brake: it keeps the brakes
+        self.assertTrue(self._rx(self._cam_brake_msg(300)))
+        self.assertTrue(self._cam_burst_forwarded())
+        self.assertTrue(self._rx(self._cam_brake_msg(100)))
+        self.assertFalse(self._cam_burst_forwarded())
+        self.assertTrue(self._ours_accepted())
+
+  def test_precharge_with_cruise_off_is_handed_over(self):
+    self.assertTrue(self._rx(self._pcm_status_msg(False)))
+    self.assertTrue(self._tx(self._send_brake_msg(0)))
+    for pressure in (5, 10, 15, 20):
+      self.assertTrue(self._rx(self._cam_brake_msg(pressure, Cruise_Brake_Active=1, Cruise_Activated=1)))
+      self.assertTrue(self._cam_burst_forwarded())
+    self.assertTrue(self._rx(self._cam_brake_msg(0, Cruise_Activated=1)))
+    self.assertFalse(self._cam_burst_forwarded())
+
+  def test_openpilot_never_claims_pre_collision_braking(self):
+    self.safety.set_controls_allowed(True)
+    for stage in ("PCB_Warning", "PCB_Full", "PCB_Braking", "PCB_Full_2", "PCB_Warning_2"):
+      self.assertFalse(self._tx(self.packer.make_can_msg_safety("ES_Brake", 0, {"Brake_Pressure": 100, stage: 1})), stage)
+
+  def test_stock_aeb_off_keeps_the_burst(self):
+    """ALT_EXP_DISABLE_STOCK_AEB: the camera's burst stays blocked through every stage."""
+    self.safety.set_alternative_experience(common.ALTERNATIVE_EXPERIENCE.DISABLE_STOCK_AEB)
+    self.safety.set_controls_allowed(True)
+    for stage in ({"PCB_Braking": 1}, {"PCB_Warning": 1, "PCB_Warning_2": 1}, {"PCB_Braking": 1, "PCB_Full": 1, "PCB_Full_2": 1}):
+      self.assertTrue(self._rx(self._cam_brake_msg(1111, **stage)))
+      self.assertFalse(self._cam_burst_forwarded())
+      self.assertTrue(self._ours_accepted())
+
 
 class TestSubaruPreglobalOutback2018LongitudinalSafety(TestSubaruPreglobalLongitudinalSafety):
   SAFETY_PARAM = TestSubaruPreglobalLongitudinalSafety.SAFETY_PARAM | SubaruSafetyFlags.PREGLOBAL_OUTBACK_2018_TORQUE

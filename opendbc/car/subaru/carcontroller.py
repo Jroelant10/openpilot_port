@@ -185,18 +185,21 @@ class CarController(CarControllerBase, CameraCopiesController):
 
     # *** longitudinal ***
 
-    # Mirror of the panda's stock AEB latch (safety/modes/subaru.h): while it is set the panda forwards
+    # Mirror of the panda's stock AEB latch (safety/modes/subaru.h, subaru_preglobal.h): while it is set the panda forwards
     # the camera's ES_Brake and refuses ours and any throttle above inactive, so the two must agree,
     # DISABLE_STOCK_AEB included.
     cam_brake = 0
     cam_acc_braking = False
-    if self.CP.openpilotLongitudinalControl and not (self.CP.flags & SubaruFlags.PREGLOBAL):
+    if self.CP.openpilotLongitudinalControl:
       cam_brake_active = bool(CS.es_brake_msg["Cruise_Brake_Active"])
-      cam_aeb = CS.es_brake_msg["AEB_Status"] != 0 or CS.out.stockFcw or \
-                CS.es_lkas_state_msg["LKAS_Alert"] == 5 or CS.es_lkas_state_msg["LKAS_Alert_Msg"] == 6 or \
-                (cam_brake_active and not CS.out.cruiseState.enabled)
+      cam_precharge = cam_brake_active and not CS.out.cruiseState.enabled
       cam_brake = CS.es_brake_msg["Brake_Pressure"]
-      cam_acc_braking = cam_brake_active and not cam_aeb
+      if self.CP.flags & SubaruFlags.PREGLOBAL:
+        cam_aeb = bool(CS.es_brake_msg["PCB_Braking"] or CS.es_brake_msg["PCB_Warning"] or CS.es_brake_msg["PCB_Warning_2"]) or cam_precharge
+      else:
+        cam_aeb = CS.es_brake_msg["AEB_Status"] != 0 or CS.out.stockFcw or \
+                  CS.es_lkas_state_msg["LKAS_Alert"] == 5 or CS.es_lkas_state_msg["LKAS_Alert_Msg"] == 6 or cam_precharge
+        cam_acc_braking = cam_brake_active and not cam_aeb
       if self.CP.alternativeExperience & ALTERNATIVE_EXPERIENCE.DISABLE_STOCK_AEB:
         self.stock_aeb = False
       elif self.stock_aeb:

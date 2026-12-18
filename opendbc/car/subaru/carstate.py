@@ -135,6 +135,9 @@ class CarState(CarStateBase):
       if self.CP.openpilotLongitudinalControl:
         self.es_brake_msg = copy.copy(cp_cam.vl["ES_Brake"])
         self.es_status_msg = copy.copy(cp_cam.vl["ES_Status"])
+        # the camera's pre-collision stages: a warning, then braking as its pre-charge flag (Cruise_Brake_Active) drops
+        ret.stockFcw = bool(self.es_brake_msg["PCB_Warning"] or self.es_brake_msg["PCB_Warning_2"])
+        ret.stockAeb = bool(self.es_brake_msg["PCB_Braking"]) and self.es_brake_msg["Brake_Pressure"] != 0
         # every Brake_Type and Throttle frame of this update in order, for the camera's copies (carcontroller.py);
         # the parser adds a message on its first read of vl
         for name in ("Brake_Type", "Throttle"):

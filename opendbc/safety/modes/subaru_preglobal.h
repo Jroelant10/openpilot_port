@@ -24,16 +24,20 @@
 #define SUBARU_PG_MAIN_BUS 0U
 #define SUBARU_PG_CAM_BUS  2U
 
-#define SUBARU_PG_COMMON_TX_MSGS \
-  {MSG_SUBARU_PG_ES_Distance, SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
+#define SUBARU_PG_LKAS_TX_MSGS \
   {MSG_SUBARU_PG_ES_LKAS,     SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
 
-// with ES_Distance these are the camera's longitudinal burst; the relay check keeps its own off the car.
+#define SUBARU_PG_COMMON_TX_MSGS \
+  {MSG_SUBARU_PG_ES_Distance, SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
+  SUBARU_PG_LKAS_TX_MSGS \
+// The camera's longitudinal burst. The forward hook keeps the camera's own off the car, except while its
+// pre-collision braking has the brakes (safety.subaru_stock_aeb, as on the global cars).
 // Brake_Type and Throttle are openpilot's copies of the car's for the camera, whose relay check keeps the
 // car's own from it: they say nothing new about the driver's feet but the standstill gas tap
 #define SUBARU_PG_LONG_TX_MSGS \
-  {MSG_SUBARU_PG_ES_Brake,    SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
-  {MSG_SUBARU_PG_ES_Status,   SUBARU_PG_MAIN_BUS, 8, .check_relay = true}, \
+  {MSG_SUBARU_PG_ES_Distance, SUBARU_PG_MAIN_BUS, 8, .check_relay = true, .disable_static_blocking = true}, \
+  {MSG_SUBARU_PG_ES_Brake,    SUBARU_PG_MAIN_BUS, 8, .check_relay = true, .disable_static_blocking = true}, \
+  {MSG_SUBARU_PG_ES_Status,   SUBARU_PG_MAIN_BUS, 8, .check_relay = true, .disable_static_blocking = true}, \
   {MSG_SUBARU_PG_Brake_Type,  SUBARU_PG_CAM_BUS,  7, .check_relay = true}, \
   {MSG_SUBARU_PG_Throttle,    SUBARU_PG_CAM_BUS,  8, .check_relay = true}, \
 
@@ -102,6 +106,22 @@ static void subaru_preglobal_rx_hook(const CANPacket_t *msg) {
     safety.subaru_brake_pedal_idx = (safety.subaru_brake_pedal_idx + 1U) % SUBARU_PEDAL_HISTORY_LEN;
   }
 
+  // The camera's pre-collision braking in its ES_Brake: bit 19 is the braking stage, bits 16 and 27 its
+  // warning, and bit 22 (Cruise_Brake_Active) with the car's cruise off its pre-charge of 5 to 20 counts,
+  // which leads the others by up to a second. Ordinary cruise braking sets none of the first three. The
+  // latch is the global cars': the camera takes the brake when it asks for at least what openpilot is, and
+  // keeps it until its event has ended and it asks no more.
+  if (msg_matches(msg, MSG_SUBARU_PG_ES_Brake, SUBARU_PG_CAM_BUS) && ((safety_setup.alternative_experience & ALT_EXP_DISABLE_STOCK_AEB) == 0)) {
+    bool cam_precharge = GET_BIT(msg, 22U) && !safety.cruise_engaged_prev;
+    bool aeb_event = GET_BIT(msg, 19U) || GET_BIT(msg, 16U) || GET_BIT(msg, 27U) || cam_precharge;
+    int stock_brake = (int)GET_BYTES_LE(msg, 0, 2);
+    if (safety.subaru_stock_aeb) {
+      safety.subaru_stock_aeb = aeb_event || (stock_brake > safety.subaru_brake);
+    } else {
+      safety.subaru_stock_aeb = aeb_event && (stock_brake > 0) && (stock_brake >= safety.subaru_brake);
+    }
+  }
+
   if (msg_matches(msg, MSG_SUBARU_PG_Throttle, SUBARU_PG_MAIN_BUS)) {
     safety.subaru_throttle_pedal[safety.subaru_throttle_pedal_idx] = msg->data[0];
     safety.subaru_throttle_pedal_idx = (safety.subaru_throttle_pedal_idx + 1U) % SUBARU_PEDAL_HISTORY_LEN;
@@ -137,15 +157,24 @@ static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
   if (safety_setup.subaru_longitudinal) {
     const LongitudinalLimits limits = subaru_pg_long_limits();
 
-    if ((msg->addr == MSG_SUBARU_PG_ES_Brake) && longitudinal_brake_checks((int)GET_BYTES_LE(msg, 0, 2), limits)) {
+    if (msg->addr == MSG_SUBARU_PG_ES_Brake) {
+      int es_brake_pressure = (int)GET_BYTES_LE(msg, 0, 2);
+      safety.subaru_brake = es_brake_pressure;
+      // only the camera claims pre-collision braking, and while it does its frame is on the bus instead
+      const bool aeb_claim = GET_BIT(msg, 16U) || GET_BIT(msg, 18U) || GET_BIT(msg, 19U) || GET_BIT(msg, 25U) || GET_BIT(msg, 27U);
+      if (longitudinal_brake_checks(es_brake_pressure, limits) || aeb_claim || safety.subaru_stock_aeb) {
+        tx = false;
+      }
+    }
+
+    // the camera's ES_Distance and ES_Status ride with its ES_Brake while it brakes
+    if ((msg->addr == MSG_SUBARU_PG_ES_Distance) &&
+        (longitudinal_gas_checks((int)(GET_BYTES_LE(msg, 0, 2) & 0x1FFFU), limits) || safety.subaru_stock_aeb)) {
       tx = false;
     }
 
-    if ((msg->addr == MSG_SUBARU_PG_ES_Distance) && longitudinal_gas_checks((int)(GET_BYTES_LE(msg, 0, 2) & 0x1FFFU), limits)) {
-      tx = false;
-    }
-
-    if ((msg->addr == MSG_SUBARU_PG_ES_Status) && longitudinal_transmission_rpm_checks((int)GET_BYTES_LE(msg, 2, 2), limits)) {
+    if ((msg->addr == MSG_SUBARU_PG_ES_Status) &&
+        (longitudinal_transmission_rpm_checks((int)GET_BYTES_LE(msg, 2, 2), limits) || safety.subaru_stock_aeb)) {
       tx = false;
     }
 
@@ -166,13 +195,19 @@ static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
   return tx;
 }
 
+static bool subaru_preglobal_fwd_hook(int bus_num, int addr) {
+  const uint32_t es_addr = (uint32_t)addr;
+  const bool es_long = (es_addr == MSG_SUBARU_PG_ES_Distance) || (es_addr == MSG_SUBARU_PG_ES_Brake) || (es_addr == MSG_SUBARU_PG_ES_Status);
+  return ((unsigned int)bus_num == SUBARU_PG_CAM_BUS) && es_long && safety_setup.subaru_longitudinal && !safety.subaru_stock_aeb;
+}
+
 static safety_config subaru_preglobal_init(uint16_t param) {
   static const CanMsg SUBARU_PG_TX_MSGS[] = {
     SUBARU_PG_COMMON_TX_MSGS
   };
 
   static const CanMsg SUBARU_PG_LONG_TX_MSGS_LIST[] = {
-    SUBARU_PG_COMMON_TX_MSGS
+    SUBARU_PG_LKAS_TX_MSGS
     SUBARU_PG_LONG_TX_MSGS
   };
 
@@ -184,6 +219,7 @@ static safety_config subaru_preglobal_init(uint16_t param) {
   static const RxCheck subaru_preglobal_long_rx_checks[] = {
     SUBARU_PG_COMMON_RX_CHECKS
     {.msg = {{MSG_SUBARU_PG_Brake_Type,     SUBARU_PG_MAIN_BUS, 7, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
+    {.msg = {{MSG_SUBARU_PG_ES_Brake,       SUBARU_PG_CAM_BUS,  8, 20U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},
   };
 
   const uint16_t SUBARU_PG_PARAM_REVERSED_DRIVER_TORQUE = 4;
@@ -212,6 +248,7 @@ const safety_hooks subaru_preglobal_hooks = {
   .init = subaru_preglobal_init,
   .rx = subaru_preglobal_rx_hook,
   .tx = subaru_preglobal_tx_hook,
+  .fwd = subaru_preglobal_fwd_hook,
 };
 
 #endif  // SAFETY_MODES_SUBARU_PREGLOBAL_H

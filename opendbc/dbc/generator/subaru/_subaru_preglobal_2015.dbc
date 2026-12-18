@@ -131,10 +131,15 @@ BO_ 338 Stalk: 8 XXX
 
 BO_ 352 ES_Brake: 8 XXX
  SG_ Brake_Pressure : 0|16@1+ (1,0) [0|255] "" XXX
+ SG_ PCB_Warning : 16|1@1+ (1,0) [0|1] "" XXX
+ SG_ PCB_Full : 18|1@1+ (1,0) [0|1] "" XXX
+ SG_ PCB_Braking : 19|1@1+ (1,0) [0|1] "" XXX
  SG_ Cruise_Brake_Lights : 20|1@1+ (1,0) [0|1] "" XXX
  SG_ Cruise_Fault : 21|1@1+ (1,0) [0|1] "" XXX
  SG_ Cruise_Brake_Active : 22|1@1+ (1,0) [0|1] "" XXX
  SG_ Cruise_Activated : 23|1@1+ (1,0) [0|1] "" XXX
+ SG_ PCB_Full_2 : 25|1@1+ (1,0) [0|1] "" XXX
+ SG_ PCB_Warning_2 : 27|1@1+ (1,0) [0|1] "" XXX
  SG_ SET_1 : 45|1@0+ (1,0) [0|1] "" XXX
  SG_ COUNTER : 48|3@1+ (1,0) [0|7] "" XXX
  SG_ Checksum : 56|8@1+ (1,0) [0|255] "" XXX

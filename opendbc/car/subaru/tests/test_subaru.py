@@ -627,7 +627,9 @@ class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
       relayed, throttles = [], []
       for step in range(120):
         # the car sends Brake_Type at 50 Hz, so a control frame carries none, one or two
-        frames = [CanData(*packer.make_can_msg("ES_Brake", 2, {"Cruise_Brake_Active": cam_braking, "Brake_Pressure": 100 * cam_braking}))]
+        # the car's cruise is on: with it off, the camera's brake would be its pre-collision pre-charge
+        frames = [CanData(*packer.make_can_msg("ES_Brake", 2, {"Cruise_Brake_Active": cam_braking, "Brake_Pressure": 100 * cam_braking})),
+                  CanData(*packer.make_can_msg("CruiseControl", 0, {"Cruise_On": 1, "Cruise_Activated": 1}))]
         for _ in range((0, 1, 1, 2)[step % 4]):
           counter = (counter + 1) % 256
           frames.append(CanData(*packer.make_can_msg("Brake_Type", 0, {"Signal2": 5, "Brake_Cruise_On": 1 - cam_braking, "COUNTER": counter})))
@@ -652,6 +654,28 @@ class TestSubaruPreglobalBrakeEcho(unittest.TestCase):
       assert len(throttles) >= 118 and all(dat[4] == 16 for dat in throttles), len(throttles)
       # stopped on the camera's hold with openpilot asking to go: the gas tap, and never without the hold
       assert {dat[0] for dat in throttles} == ({0, 5} if cam_braking else {0}), (cam_braking, accel)
+
+
+class TestSubaruPreglobalPreCollision(unittest.TestCase):
+  """ES_Brake frames from a 2019 Outback's four pre-collision brakes, cruise off (stock, 20 Hz)."""
+  PRECHARGE = "1400c000000007db"   # pressure 20, Cruise_Brake_Active
+  WARNING = "1400c108000000dd"     # the same with both warning bits
+  BRAKING = "ef03990800000497"     # pressure 1007, the braking stage, lamps, warning
+  FULL = "57049d0a00000002"        # pressure 1111 with the two top-stage bits
+
+  def test_stages_read_as_warning_and_aeb(self):
+    car = "SUBARU_OUTBACK_PREGLOBAL_2018"
+    CI = interfaces[car]
+    fingerprints = dict.fromkeys(range(7), {})
+    CP = CI.get_params(car, fingerprints, [], alpha_long=True, is_release=False, docs=False)
+    ci = CI(CP)
+    now = 0
+    for frame, fcw, aeb in ((self.PRECHARGE, False, False), (self.WARNING, True, False), (self.BRAKING, True, True), (self.FULL, True, True)):
+      now += 10_000_000
+      ci.update([(now, [CanData(0x160, bytes.fromhex(frame), 2)])])
+      assert (ci.CS.out.stockFcw, ci.CS.out.stockAeb) == (fcw, aeb), frame
+      v = ci.CS.es_brake_msg
+      assert bool(v["PCB_Full"]) == bool(v["PCB_Full_2"]) == (frame == self.FULL), frame
 
 
 class TestSubaruOutbackEngines(unittest.TestCase):
