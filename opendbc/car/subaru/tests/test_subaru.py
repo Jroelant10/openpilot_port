@@ -21,6 +21,8 @@ from opendbc.car.subaru.values import CAR
 from opendbc.car.vehicle_model import VehicleModel
 
 
+ButtonType = structs.CarState.ButtonEvent.Type
+
 class TestSubaruFingerprint(unittest.TestCase):
   def test_fw_version_format(self):
     for platform, fws_per_ecu in FW_VERSIONS.items():
@@ -793,6 +795,21 @@ class TestSubaruCruiseState(unittest.TestCase):
           cruise_parser.vl["ES_Status"]["Cruise_Activated"] = status
           cruise_parser.vl["ES_Brake"]["Cruise_Activated"] = brake_status
           self.assertEqual(cs.update(parsers).cruiseState.enabled, status)
+
+
+class TestSubaruDistanceButton(unittest.TestCase):
+  def test_a_step_of_the_follow_distance_is_a_distance_button_press(self):
+    for platform in (CAR.SUBARU_FORESTER, CAR.SUBARU_FORESTER_2022, CAR.SUBARU_OUTBACK_PREGLOBAL_2018):
+      with self.subTest(platform=platform):
+        cp = CarInterface.get_non_essential_params(platform)
+        cs = CarState(cp)
+        parsers = cs.get_can_parsers(cp)
+        presses = []
+        for bars in (0, 2, 2, 3, 2, 0, 2):
+          parsers[Bus.cam].vl["ES_DashStatus"]["Cruise_Distance"] = bars
+          presses.append([(be.type, be.pressed) for be in cs.update(parsers).buttonEvents])
+        step = [(ButtonType.gapAdjustCruise, True), (ButtonType.gapAdjustCruise, False)]
+        self.assertEqual(presses, [[], [], [], step, step, [], []])
 
 
 class TestSubaruSteerRateFaultAvoidance(unittest.TestCase):

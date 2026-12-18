@@ -28,6 +28,7 @@ class CarState(CarStateBase):
     super().__init__(CP)
     can_define = CANDefine(DBC[CP.carFingerprint][Bus.pt])
     self.shifter_values = can_define.dv["Transmission"]["Gear"]
+    self.distance_bars_prev = 0
 
     self.angle_rate_calulator = CanSignalRateCalculator(50)
     self.high_angle_cut = False
@@ -180,6 +181,13 @@ class CarState(CarStateBase):
       self.es_distance_msg = copy.copy(cp_es_distance.vl["ES_Distance"])
 
     self.es_dashstatus_msg = copy.copy(cp_cam.vl["ES_DashStatus"])
+    # The camera keeps the wheel rocker's follow-distance setting, 1 to 4, 0 with cruise main off; the pre-global
+    # Forester's ES_DashStatus has none. A step either way reads as a press of the distance button.
+    distance_bars = int(cp_cam.vl["ES_DashStatus"].get("Cruise_Distance", 0))
+    if distance_bars and self.distance_bars_prev and distance_bars != self.distance_bars_prev:
+      ret.buttonEvents = [structs.CarState.ButtonEvent(pressed=pressed, type=structs.CarState.ButtonEvent.Type.gapAdjustCruise)
+                          for pressed in (True, False)]
+    self.distance_bars_prev = distance_bars
     if self.CP.flags & SubaruFlags.SEND_INFOTAINMENT:
       self.es_infotainment_msg = copy.copy(cp_cam.vl["ES_Infotainment"])
 
