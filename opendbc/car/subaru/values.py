@@ -482,22 +482,24 @@ _FORESTER_2022_LONG: dict = {
 
 # A 2019 Outback 3.6R, from 12 minutes of stock cruise with the grade removed (34 of driving, to 28 m/s):
 # the hold pair, and the throttle and RPM it adds per m/s^2 above 8 m/s, two to three and a half times
-# the Forester's. Stock tops out near 4700 counts and buys 1.85 m/s^2 with them below 11 m/s, 1.0 above
-# 15.5, so the ceiling is three points at or under the 99th percentile of what it commands at each
-# speed, the same three the panda holds (safety/modes/subaru_preglobal.h). Below 8 m/s and the
-# coastdown are the Forester's. The public 2018-19 Outbacks, on other engine firmware, hold on the
-# Forester's pair instead, so this entry is keyed on the engine.
+# the Forester's. Stock tops out near 4700 counts. The ceiling is three points, the same three the panda
+# holds (safety/modes/subaru_preglobal.h): from 8 m/s the most stock commands, and at a walk what
+# +1.5 m/s^2 takes (stock stops at 2330 there and makes +1.2). The coastdown is the Forester's. The hold
+# below 11 m/s and the throttle gain to 23 m/s are the car's response to openpilot's own commands over
+# 24 minutes with no pedal, a longitudinal maneuver run among them; the top gain point is stock's.
+# The public 2018-19 Outbacks, on other engine firmware, hold on the Forester's pair instead, so this
+# entry is keyed on the engine.
 _OUTBACK_H6_LONG: dict = {
   **_FORESTER_LONG,
   "THROTTLE_MAX": 4590,
   "THROTTLE_MAX_BP": [3.0, 8.0, 15.5],  # m/s
-  "THROTTLE_MAX_V": [2330, 3600, 4590],
-  "THROTTLE_HOLD_BP": [0.0, 8.0, 11.0, 13.0, 15.0, 18.0, 23.0, 26.3],
-  "THROTTLE_HOLD_V": [1818, 1876, 2220, 2232, 2434, 2614, 2847, 3384],
+  "THROTTLE_MAX_V": [2450, 4090, 4590],
+  "THROTTLE_HOLD_BP": [0.0, 4.25, 6.75, 9.5, 11.0, 13.0, 15.0, 18.0, 23.0, 26.3],
+  "THROTTLE_HOLD_V": [1818, 1915, 2065, 2170, 2220, 2232, 2434, 2614, 2847, 3384],
   "RPM_HOLD_BP": [0.0, 8.0, 10.0, 20.0, 23.0, 25.0, 27.0],
   "RPM_HOLD_V": [600, 1066, 1150, 1150, 1221, 1322, 1381],
-  "THROTTLE_GAIN_BP": [3.0, 5.5, 9.5, 13.25, 18.5, 25.75],  # m/s, the measured bands at their centers
-  "THROTTLE_GAIN_V": [480, 615, 1300, 1540, 2700, 2400],
+  "THROTTLE_GAIN_BP": [1.5, 3.0, 5.5, 9.5, 13.25, 18.5, 25.75],  # m/s
+  "THROTTLE_GAIN_V": [400, 520, 830, 1280, 1755, 2410, 2400],
   "THROTTLE_STEP_BP": [3.0, 5.5, 9.5, 13.25, 18.5],  # m/s
   "THROTTLE_STEP_V": [173, 222, 0, 214, 0],
   "RPM_GAIN_UP_BP": [3.0, 5.5, 9.5, 13.25, 18.5, 25.75],  # m/s
