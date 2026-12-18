@@ -80,7 +80,7 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
 
   # mirrors SUBARU_PG_MAX_GAS_LOOKUP in opendbc/safety/modes/subaru_preglobal.h
   MAX_GAS_BP = [3., 8., 15.5]
-  MAX_GAS_V = [2450., 4090., 4590.]
+  MAX_GAS_V = [2330., 4090., 4590.]
 
   @classmethod
   def _max_gas_at(cls, speed):

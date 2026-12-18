@@ -47,12 +47,12 @@
   {.msg = {{MSG_SUBARU_PG_Brake_Pedal,     SUBARU_PG_MAIN_BUS, 4, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 // The 2018-19 Outback's camera asks two to three times gen1's throttle for the same acceleration, so the
-// gas ceiling is its own: from 8 m/s the most stock EyeSight commands on a 3.6R, and at a walk what
-// +1.5 m/s^2 takes of it (stock itself stops at 2330 there and makes +1.2). The rest is gen1's.
+// gas ceiling is its own: three points on the most stock EyeSight commands at each speed on a 3.6R. The rest
+// is gen1's.
 static LongitudinalLimits subaru_pg_long_limits(void) {
   const struct lookup_t SUBARU_PG_MAX_GAS_LOOKUP = {
     {3.0f, 8.0f, 15.5f},           // m/s
-    {2450.0f, 4090.0f, 4590.0f},
+    {2330.0f, 4090.0f, 4590.0f},
   };
   // read a little fast, as gen1's is: a stale speed must not refuse a frame the controller clipped
   const float fudged_speed = vehicle_speed_ms(safety.vehicle_speed.max) + 1.0f;
