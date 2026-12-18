@@ -7,7 +7,7 @@ import numpy as np
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.car.lateral import get_max_angle_delta_vm, get_max_angle_vm
 from opendbc.car.subaru.carcontroller import get_safety_CP
-from opendbc.car.subaru.values import CAR, CarControllerParams, SubaruSafetyFlags
+from opendbc.car.subaru.values import CAR, CarControllerParams, SubaruSafetyFlags, long_tune
 from opendbc.car.subaru.interface import CarInterface
 from opendbc.car.structs import CarParams, CarControl, CarState
 from opendbc.car.vehicle_model import VehicleModel
@@ -137,7 +137,9 @@ class TestSubaruLongitudinalSafetyBase(TestSubaruSafetyBase, common.Longitudinal
   @classmethod
   def _max_gas_at(cls, speed):
     """What the safety model should allow at `speed` m/s, including its 1 m/s upward fudge."""
-    y = np.interp(speed + 1., cls.MAX_GAS_BP, cls.MAX_GAS_V)
+    # the speed the panda decodes: wheel speeds in 0.057 km/h counts, kept to the mm/s
+    seen = round(round(speed * CV.MS_TO_KPH / 0.057) * 0.057 * CV.KPH_TO_MS * 1000) / 1000
+    y = np.interp(seen + 1., cls.MAX_GAS_BP, cls.MAX_GAS_V)
     return min(int(y), cls.ABSOLUTE_MAX_GAS)
 
   def setUp(self):
@@ -442,6 +444,14 @@ class TestSubaruGen1LongitudinalStockAebOffSafety(TestSubaruGen1LongitudinalSafe
   def test_precharge_with_cruise_off_is_forwarded(self):
     self.assertTrue(self._rx(self._pcm_status_msg(False)))
     self._burst_stays_ours([self._cam_brake_msg(0, 100, active=1)])
+
+
+class TestSubaruGen1AscentLongitudinalSafety(TestSubaruGen1LongitudinalSafety):
+  """The Ascent's gas ceiling is the one its car code clips to."""
+  SAFETY_PARAM = SubaruSafetyFlags.LONG | SubaruSafetyFlags.ASCENT
+  MAX_GAS_BP = long_tune(CAR.SUBARU_ASCENT)["THROTTLE_MAX_BP"]
+  MAX_GAS_V = long_tune(CAR.SUBARU_ASCENT)["THROTTLE_MAX_V"]
+  ABSOLUTE_MAX_GAS = long_tune(CAR.SUBARU_ASCENT)["THROTTLE_MAX"]
 
 
 class TestSubaruGen2LongitudinalSafety(TestSubaruLongitudinalSafetyBase, TestSubaruGen2TorqueSafetyBase):

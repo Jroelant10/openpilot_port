@@ -254,7 +254,17 @@ static LongitudinalLimits subaru_long_limits(void) {
   // Stock EyeSight commands up to 4100 on this car and has been logged slightly above it, so this
   // is not openpilot asking for more authority than the OEM system uses; it is the point past
   // which we decline to follow it.
-  const int SUBARU_MAX_GAS = safety_min_int((int)safety_interpolate(SUBARU_MAX_GAS_LOOKUP, fudged_speed), 4100);
+  const int SUBARU_GEN1_MAX_GAS = safety_min_int((int)safety_interpolate(SUBARU_MAX_GAS_LOOKUP, fudged_speed), 4100);
+
+  // The Ascent needs more throttle for the same acceleration: its camera is above the curve above on 6% of
+  // its cruise frames, 8% on the highway, and above this one on 1%. Under stock the counts between the
+  // two never made 2.0 m/s^2 (34 cars; 1.5 at most above 8 m/s), and the car's own hold and gain tables
+  // put this curve at 1.9 at most on a flat road. A standstill keeps the shared value.
+  const struct lookup_t SUBARU_ASCENT_MAX_GAS_LOOKUP = {
+    {0.0f, 9.0f, 36.0f},           // m/s
+    {2618.0f, 3600.0f, 5000.0f},   // counts
+  };
+  const int SUBARU_MAX_GAS = safety_setup.subaru_ascent ? (int)safety_interpolate(SUBARU_ASCENT_MAX_GAS_LOOKUP, fudged_speed) : SUBARU_GEN1_MAX_GAS;
 
   const LongitudinalLimits limits = {
     .min_gas = 808,       // appears to be engine braking
@@ -432,9 +442,12 @@ static safety_config subaru_init(uint16_t param) {
 #endif
 
   safety_setup.subaru_longitudinal = false;
+  safety_setup.subaru_ascent = false;
 #ifdef ALLOW_DEBUG
   const uint16_t SUBARU_PARAM_LONGITUDINAL = 2;
   safety_setup.subaru_longitudinal = GET_FLAG(param, SUBARU_PARAM_LONGITUDINAL);
+  const uint16_t SUBARU_PARAM_ASCENT = 32;
+  safety_setup.subaru_ascent = GET_FLAG(param, SUBARU_PARAM_ASCENT);
 #endif
 
   safety_config ret;

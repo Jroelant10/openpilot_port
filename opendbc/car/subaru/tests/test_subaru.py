@@ -10,7 +10,7 @@ from opendbc.car.subaru.carstate import HIGH_ANGLE_CUT_DEG, HIGH_ANGLE_GATE_SPEE
 from opendbc.car.subaru import subarucan
 from opendbc.car.subaru.fingerprints import FW_VERSIONS
 from opendbc.car import structs
-from opendbc.car.subaru.values import DBC, LONG_TUNE, OUTBACK_H6_ENGINE_FW, CarControllerParams, SubaruFlags, long_tune
+from opendbc.car.subaru.values import DBC, LONG_TUNE, OUTBACK_H6_ENGINE_FW, CarControllerParams, SubaruFlags, SubaruSafetyFlags, long_tune
 from opendbc.safety import ALTERNATIVE_EXPERIENCE
 import numpy as np
 from opendbc.car.lateral import MAX_LATERAL_ACCEL
@@ -513,9 +513,13 @@ class TestSubaruLongHold(unittest.TestCase):
   def test_ascent_has_its_own_hold_pair_gains_step_and_coastdown(self):
     ascent, crosstrek = long_tune("SUBARU_ASCENT"), long_tune("SUBARU_IMPREZA_2020")
     measured = {"THROTTLE_HOLD_BP", "THROTTLE_HOLD_V", "RPM_HOLD_BP", "RPM_HOLD_V", "THROTTLE_GAIN_BP", "THROTTLE_GAIN_V",
-                "THROTTLE_STEP_BP", "THROTTLE_STEP_V", "RPM_GAIN_UP_BP", "RPM_GAIN_UP_V", "THR_DECEL_V"}
+                "THROTTLE_STEP_BP", "THROTTLE_STEP_V", "RPM_GAIN_UP_BP", "RPM_GAIN_UP_V", "THR_DECEL_V",
+                "THROTTLE_MAX_BP", "THROTTLE_MAX_V"}
     for key in measured:
       assert ascent[key] != crosstrek[key], key
+    CP = interfaces["SUBARU_ASCENT"].get_params("SUBARU_ASCENT", dict.fromkeys(range(7), {}), [], alpha_long=True, is_release=False, docs=False)
+    assert CP.safetyConfigs[0].safetyParam == SubaruSafetyFlags.LONG | SubaruSafetyFlags.ASCENT
+    assert CarControllerParams(CP).THROTTLE_MAX == 5000
     for key in set(crosstrek) - measured:
       assert ascent[key] == crosstrek[key], key
     for key in ("THROTTLE_HOLD", "RPM_HOLD", "THROTTLE_GAIN", "THROTTLE_STEP", "RPM_GAIN_UP", "THR_DECEL"):

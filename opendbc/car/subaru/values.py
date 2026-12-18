@@ -238,6 +238,7 @@ class SubaruSafetyFlags(IntFlag):
   PREGLOBAL_REVERSED_DRIVER_TORQUE = 4
   LKAS_ANGLE = 8
   PREGLOBAL_OUTBACK_2018_TORQUE = 16
+  ASCENT = 32
 
 
 class SubaruFlags(IntFlag):
@@ -465,6 +466,12 @@ _ASCENT_LONG: dict = {
   "RPM_GAIN_UP_BP": [5.5, 11.75, 22.75],  # m/s
   "RPM_GAIN_UP_V": [397, 680, 824],
   "THR_DECEL_V": [0.25, 0.21, 0.0, 0.0, 0.0, -0.05, -0.05, -0.10, -0.15, -0.20, -0.25],
+  # The panda's Ascent curve (SUBARU_ASCENT_MAX_GAS_LOOKUP, safety/modes/subaru.h). Stock EyeSight is above the shared
+  # one on 6% of an Ascent's cruise frames and above this one on 1%; under stock the counts between the two never made
+  # 2.0 m/s^2 (34 cars), and these tables put the curve at 1.9 at most on a flat road.
+  "THROTTLE_MAX": 5000,
+  "THROTTLE_MAX_BP": [0.0, 9.0, 36.0],  # m/s
+  "THROTTLE_MAX_V": [2618, 3600, 5000],
 }
 
 # Stock EyeSight's own commands on a 2023 Forester, grade corrected, to 18 m/s: the throttle hold is the
