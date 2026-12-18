@@ -509,6 +509,10 @@ LONG_TUNE: dict = {
   CAR.SUBARU_ASCENT:       dict(_ASCENT_LONG),      # hold, gains, step and coastdown measured; the rest inherited
   # stock holds this car on the Forester's throttle and RPM within the scatter of 23 min of cruise on six cars; the rest inherited
   CAR.SUBARU_OUTBACK_PREGLOBAL_2018: dict(_FORESTER_LONG),
+  # UNMEASURED - inherited: the pre-global port as the 2018-19 Outback drives it
+  CAR.SUBARU_OUTBACK_PREGLOBAL: dict(_FORESTER_LONG),
+  CAR.SUBARU_LEGACY_PREGLOBAL: dict(_FORESTER_LONG),
+  CAR.SUBARU_FORESTER_PREGLOBAL: dict(_FORESTER_LONG),
   # its camera's ES_Brake, ES_Distance and ES_Status are the gen1 frames bit for bit (50 public segments)
   CAR.SUBARU_FORESTER_2022: dict(_FORESTER_2022_LONG),
 }

@@ -19,7 +19,7 @@ class CarInterface(CarInterfaceBase):
     # - replacement for ES_Distance so we can cancel the cruise control
     # - to find the Cruise_Activated bit from the car
     # - proper panda safety setup (use the correct cruise_activated bit, throttle from Throttle_Hybrid, etc)
-    ret.dashcamOnly = bool(ret.flags & (SubaruFlags.PREGLOBAL | SubaruFlags.HYBRID)) and candidate != CAR.SUBARU_OUTBACK_PREGLOBAL_2018
+    ret.dashcamOnly = bool(ret.flags & SubaruFlags.HYBRID)
     if ret.flags & SubaruFlags.LKAS_ANGLE:
       ret.dashcamOnly = is_release or candidate not in ANGLE_LKAS_CARS
     ret.autoResumeSng = False
