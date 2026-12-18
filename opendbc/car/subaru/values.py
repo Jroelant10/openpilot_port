@@ -190,6 +190,10 @@ class CarControllerParams:
       # The down rate stays at the panda's: over the driver limit it blocks any frame that drops by less
       self.STEER_DELTA_UP = 26
 
+    if CP.carFingerprint in (CAR.SUBARU_OUTBACK_2023, CAR.SUBARU_ASCENT_2023):
+      # these racks have only been driven at up to 1 deg/frame (martinl's and StarPilot's ports)
+      self.ANGLE_LIMITS = AngleSteeringLimitsVM(self.ANGLE_LIMITS.STEER_ANGLE_MAX, MAX_ANGLE_RATE=1)
+
     # Longitudinal tables resolve per model; see LONG_TUNE below. Cars that cannot enable
     # openpilot longitudinal build this class for the lateral limits above and never read them.
     for _k, _v in long_tune(CP.carFingerprint, CP.flags).items():
@@ -522,7 +526,7 @@ def long_tune(candidate, flags=0) -> dict:
 
 
 # the angle LKAS platforms driven on the angle port; the rest stay dashcam
-ANGLE_LKAS_CARS = (CAR.SUBARU_CROSSTREK_2025, CAR.SUBARU_FORESTER_2022)
+ANGLE_LKAS_CARS = (CAR.SUBARU_CROSSTREK_2025, CAR.SUBARU_FORESTER_2022, CAR.SUBARU_OUTBACK_2023, CAR.SUBARU_ASCENT_2023)
 
 SUBARU_VERSION_REQUEST = bytes([uds.SERVICE_TYPE.READ_DATA_BY_IDENTIFIER]) + \
   p16(uds.DATA_IDENTIFIER_TYPE.APPLICATION_DATA_IDENTIFICATION)

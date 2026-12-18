@@ -731,12 +731,21 @@ class TestSubaruAngleLimits(unittest.TestCase):
     self.limits = CarControllerParams(cp)
     self.vm = VehicleModel(cp)
 
-  def make_angle_controller(self, speed):
-    cp = CarInterface.get_non_essential_params(CAR.SUBARU_CROSSTREK_2025)
+  def make_angle_controller(self, speed, platform=CAR.SUBARU_CROSSTREK_2025):
+    cp = CarInterface.get_non_essential_params(platform)
     ci = CarInterface(cp)
     ci.update([])
     ci.CS.out = structs.CarState(vEgo=speed, vEgoRaw=speed)
     return ci
+
+  def test_outback_and_ascent_angle_rate(self):
+    for platform in (CAR.SUBARU_OUTBACK_2023, CAR.SUBARU_ASCENT_2023):
+      with self.subTest(platform=platform):
+        ci = self.make_angle_controller(3.0, platform)
+        cc = structs.CarControl(latActive=True)
+        cc.actuators.steeringAngleDeg = 90.0
+        angles = [ci.CC.update(cc.as_reader(), ci.CS, 0)[0].steeringAngleDeg for _ in range(400)]
+        self.assertAlmostEqual(max(np.diff(angles[::2])), 1.0, places=3)
 
   def test_angle_filter_speed_schedule(self):
     for speed, tau in ((0.0, 0.3), (5.0, 0.3), (7.5, 0.2), (10.0, 0.1), (15.0, 0.05), (20.0, 0.0), (25.0, 0.0)):
