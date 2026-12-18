@@ -56,6 +56,12 @@ class TestSubaruPreglobalReversedDriverTorqueSafety(TestSubaruPreglobalSafety):
   DBC = "subaru_outback_2019_generated"
 
 
+class TestSubaruPreglobalOutback2018Safety(TestSubaruPreglobalReversedDriverTorqueSafety):
+  SAFETY_PARAM = SubaruSafetyFlags.PREGLOBAL_REVERSED_DRIVER_TORQUE | SubaruSafetyFlags.PREGLOBAL_OUTBACK_2018_TORQUE
+
+  MAX_TORQUE_LOOKUP = [0], [2243]
+
+
 class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTorqueSafety, common.LongitudinalGasBrakeSafetyTest):
   SAFETY_PARAM = SubaruSafetyFlags.PREGLOBAL_REVERSED_DRIVER_TORQUE | SubaruSafetyFlags.LONG
 
@@ -142,6 +148,12 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
 
   def _send_rpm_msg(self, rpm):
     return self.packer.make_can_msg_safety("ES_Status", 0, {"Cruise_RPM": rpm})
+
+
+class TestSubaruPreglobalOutback2018LongitudinalSafety(TestSubaruPreglobalLongitudinalSafety):
+  SAFETY_PARAM = TestSubaruPreglobalLongitudinalSafety.SAFETY_PARAM | SubaruSafetyFlags.PREGLOBAL_OUTBACK_2018_TORQUE
+
+  MAX_TORQUE_LOOKUP = [0], [2243]
 
 
 if __name__ == "__main__":

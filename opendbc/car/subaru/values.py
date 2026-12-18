@@ -189,6 +189,8 @@ class CarControllerParams:
       # the EPS slews torque at about 1300 counts/s (bench rack); a faster command only saturates its ramp.
       # The down rate stays at the panda's: over the driver limit it blocks any frame that drops by less
       self.STEER_DELTA_UP = 26
+    elif CP.carFingerprint == CAR.SUBARU_OUTBACK_PREGLOBAL_2018:
+      self.STEER_MAX = 2243  # the most this car's own camera commands
 
     if CP.carFingerprint in (CAR.SUBARU_OUTBACK_2023, CAR.SUBARU_ASCENT_2023):
       # these racks have only been driven at up to 1 deg/frame (martinl's and StarPilot's ports)
@@ -235,6 +237,7 @@ class SubaruSafetyFlags(IntFlag):
   LONG = 2
   PREGLOBAL_REVERSED_DRIVER_TORQUE = 4
   LKAS_ANGLE = 8
+  PREGLOBAL_OUTBACK_2018_TORQUE = 16
 
 
 class SubaruFlags(IntFlag):

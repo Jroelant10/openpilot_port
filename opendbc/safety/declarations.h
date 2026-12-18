@@ -392,6 +392,7 @@ typedef struct {
   bool subaru_gen2;
   bool subaru_lkas_angle;
   bool subaru_pg_reversed_driver_torque;
+  bool subaru_pg_outback_2018_torque;
 
   bool tesla_longitudinal;
 

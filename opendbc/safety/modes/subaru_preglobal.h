@@ -111,7 +111,8 @@ static void subaru_preglobal_rx_hook(const CANPacket_t *msg) {
 
 static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
   const TorqueSteeringLimits SUBARU_PG_STEERING_LIMITS = {
-    .max_torque = 2047,
+    // the 2018-19 Outback's own camera commands up to 2243
+    .max_torque = safety_setup.subaru_pg_outback_2018_torque ? 2243 : 2047,
     .max_rt_delta = 940,
     .max_rate_up = 50,
     .max_rate_down = 70,
@@ -188,6 +189,9 @@ static safety_config subaru_preglobal_init(uint16_t param) {
   const uint16_t SUBARU_PG_PARAM_REVERSED_DRIVER_TORQUE = 4;
 
   safety_setup.subaru_pg_reversed_driver_torque = GET_FLAG(param, SUBARU_PG_PARAM_REVERSED_DRIVER_TORQUE);
+
+  const uint16_t SUBARU_PG_PARAM_OUTBACK_2018_TORQUE = 16;
+  safety_setup.subaru_pg_outback_2018_torque = GET_FLAG(param, SUBARU_PG_PARAM_OUTBACK_2018_TORQUE);
 
   safety_setup.subaru_longitudinal = false;
 #ifdef ALLOW_DEBUG
