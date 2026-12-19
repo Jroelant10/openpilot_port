@@ -239,6 +239,7 @@ class SubaruSafetyFlags(IntFlag):
   LKAS_ANGLE = 8
   PREGLOBAL_OUTBACK_2018_TORQUE = 16
   ASCENT = 32
+  PREGLOBAL_ENGINE_H6 = 256
 
 
 class SubaruFlags(IntFlag):

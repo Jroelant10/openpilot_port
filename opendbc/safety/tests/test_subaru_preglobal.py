@@ -78,13 +78,15 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
   MAX_POSSIBLE_BRAKE = 2**16
   MAX_RPM = GEN1.MAX_RPM
 
-  # mirrors SUBARU_PG_MAX_GAS_LOOKUP in opendbc/safety/modes/subaru_preglobal.h
-  MAX_GAS_BP = [3., 8., 15.5]
-  MAX_GAS_V = [2330., 4090., 4590.]
+  # non-H6 pre-global cars run the Forester's tune and use gen1's gas ceiling
+  MAX_GAS_BP = [0., 15., 29.]
+  MAX_GAS_V = [2618., 3514., 4250.]
+  MAX_GAS_CAP = 4100
 
   @classmethod
   def _max_gas_at(cls, speed):
-    return int(np.interp(speed + 1., cls.MAX_GAS_BP, cls.MAX_GAS_V))
+    limit = int(np.interp(speed + 1., cls.MAX_GAS_BP, cls.MAX_GAS_V))
+    return min(limit, cls.MAX_GAS_CAP) if cls.MAX_GAS_CAP is not None else limit
 
   def setUp(self):
     super().setUp()
@@ -223,6 +225,15 @@ class TestSubaruPreglobalOutback2018LongitudinalSafety(TestSubaruPreglobalLongit
   SAFETY_PARAM = TestSubaruPreglobalLongitudinalSafety.SAFETY_PARAM | SubaruSafetyFlags.PREGLOBAL_OUTBACK_2018_TORQUE
 
   MAX_TORQUE_LOOKUP = [0], [2243]
+
+
+class TestSubaruPreglobalOutbackH6LongitudinalSafety(TestSubaruPreglobalOutback2018LongitudinalSafety):
+  SAFETY_PARAM = TestSubaruPreglobalOutback2018LongitudinalSafety.SAFETY_PARAM | SubaruSafetyFlags.PREGLOBAL_ENGINE_H6
+
+  # mirrors SUBARU_PG_MAX_GAS_LOOKUP in opendbc/safety/modes/subaru_preglobal.h
+  MAX_GAS_BP = [3., 8., 15.5]
+  MAX_GAS_V = [2330., 4090., 4590.]
+  MAX_GAS_CAP = None
 
 
 if __name__ == "__main__":

@@ -50,17 +50,20 @@
   {.msg = {{MSG_SUBARU_PG_Wheel_Speeds,    SUBARU_PG_MAIN_BUS, 8, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
   {.msg = {{MSG_SUBARU_PG_Brake_Pedal,     SUBARU_PG_MAIN_BUS, 4, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
-// The 2018-19 Outback's camera asks two to three times gen1's throttle for the same acceleration, so the
-// gas ceiling is its own: three points on the most stock EyeSight commands at each speed on a 3.6R. The rest
-// is gen1's.
+// The 2018-19 Outback 3.6R's camera asks two to three times gen1's throttle for the same acceleration, so
+// the flat-six gets its own gas ceiling (SUBARU_PG_PARAM_ENGINE_H6): three points on the most stock EyeSight
+// commands at each speed on a 3.6R. Non-H6 pre-global cars run the Forester's tune and keep gen1's ceiling.
 static LongitudinalLimits subaru_pg_long_limits(void) {
+  const LongitudinalLimits gen1 = subaru_long_limits();
+  if (!safety_setup.subaru_pg_engine_h6) {
+    return gen1;
+  }
   const struct lookup_t SUBARU_PG_MAX_GAS_LOOKUP = {
     {3.0f, 8.0f, 15.5f},           // m/s
     {2330.0f, 4090.0f, 4590.0f},
   };
   // read a little fast, as gen1's is: a stale speed must not refuse a frame the controller clipped
   const float fudged_speed = vehicle_speed_ms(safety.vehicle_speed.max) + 1.0f;
-  const LongitudinalLimits gen1 = subaru_long_limits();
   const LongitudinalLimits limits = {
     .min_gas = gen1.min_gas,
     .max_gas = (int)safety_interpolate(SUBARU_PG_MAX_GAS_LOOKUP, fudged_speed),
@@ -228,6 +231,9 @@ static safety_config subaru_preglobal_init(uint16_t param) {
 
   const uint16_t SUBARU_PG_PARAM_OUTBACK_2018_TORQUE = 16;
   safety_setup.subaru_pg_outback_2018_torque = GET_FLAG(param, SUBARU_PG_PARAM_OUTBACK_2018_TORQUE);
+
+  const uint16_t SUBARU_PG_PARAM_ENGINE_H6 = 256;
+  safety_setup.subaru_pg_engine_h6 = GET_FLAG(param, SUBARU_PG_PARAM_ENGINE_H6);
 
   safety_setup.subaru_longitudinal = false;
   safety_setup.subaru_ascent = false;

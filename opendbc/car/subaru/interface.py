@@ -110,6 +110,7 @@ class CarInterface(CarInterfaceBase):
     # Per model, alongside the controller's own tables; see LONG_TUNE in values.py.
     if candidate == CAR.SUBARU_OUTBACK_PREGLOBAL_2018 and any(fw.ecu == structs.CarParams.Ecu.engine and fw.fwVersion in OUTBACK_H6_ENGINE_FW for fw in car_fw):
       ret.flags |= SubaruFlags.ENGINE_H6.value
+      ret.safetyConfigs[0].safetyParam |= SubaruSafetyFlags.PREGLOBAL_ENGINE_H6.value
     tune = long_tune(candidate, ret.flags)
     ret.longitudinalActuatorDelay = tune["LONGITUDINAL_ACTUATOR_DELAY"]
     ret.longitudinalTuning.kiBP = tune["KI_BP"]
