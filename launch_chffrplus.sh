@@ -12,6 +12,24 @@ function agnos_init {
   # set success flag for current boot slot
   sudo abctl --set_success
 
+  # the comma 3 AGNOS build may not set these permissions
+  sudo chgrp gpu /dev/adsprpc-smd /dev/ion /dev/kgsl-3d0
+  sudo chmod 660 /dev/adsprpc-smd /dev/ion /dev/kgsl-3d0
+  sudo chgrp audio /dev/snd/*C*
+  sudo chmod 660 /dev/snd/*C*
+
+  # the comma 3's internal panda is on USB
+  sudo mkdir -p /run/udev/rules.d
+  sudo tee /run/udev/rules.d/99-panda-usb.rules > /dev/null <<EOF
+SUBSYSTEM=="usb", ATTRS{idVendor}=="3801", ATTRS{idProduct}=="ddcc", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="3801", ATTRS{idProduct}=="ddee", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="bbaa", ATTRS{idProduct}=="ddcc", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="bbaa", ATTRS{idProduct}=="ddee", MODE="0666"
+SUBSYSTEM=="usb", ATTRS{idVendor}=="0483", ATTRS{idProduct}=="df11", MODE="0666"
+EOF
+  sudo udevadm control --reload-rules
+  sudo udevadm trigger --subsystem-match=usb
+
   # Check if AGNOS update is required
   if [ "$(< /VERSION)" != "$AGNOS_VERSION" ]; then
     AGNOS_PY="$DIR/openpilot/common/hardware/comma/agnos.py"
