@@ -2,12 +2,12 @@
 
 Written 2026-12-18. Branch `comma3-crosstrek-1.0`, cut from tag `v1.0` (`8773a6b3f`).
 
-**Do not install this branch yet.** The comma 3's CAN firmware (phase 2) is missing, so it cannot drive.
+**Do not install this branch in the car yet.** All the comma 3 code is in place, but none of it has run on a real comma 3.
 
 | Phase | Code | Tested without hardware | Tested on a device |
 |---|---|---|---|
 | 1 Operating system | Done | Yes, 5 tests | No |
-| 2 CAN firmware | Not started | | |
+| 2 CAN firmware | Done | Yes, the compiled firmware runs on an emulated board, 24 tests | No |
 | 3 USB link | Done | Yes, against a simulated USB chip | No |
 | 4 Camera, sound, device settings | Done | Compiles only | No |
 | 5 to 8 | Not started | | |
@@ -101,6 +101,29 @@ Gate: tests prove a comma 3 can never select comma's bootloader. Then the device
 
 Gate: builds without warnings, passes the panda and opendbc safety tests, and runs on the bench with no faults. No car yet.
 
+Status: everything except the bench run. The firmware lives on the branch `panda-comma3-1.0` of this repository. comma's safety code is used unmodified, and the firmware for comma's newer devices is functionally unchanged.
+
+| 1.0 firmware check | On the comma 3 |
+|---|---|
+| Write detection on the safety state, stack guard | Yes |
+| Duplicate safety state and computation | Yes |
+| CPU, FPU, RAM and flash self-tests | Yes, in smaller slices so CAN frames are not lost |
+| Clock, voltage reference, interrupt and option byte checks | Yes |
+| RAM test before startup | No, RAM is only tested while running |
+| Memory error correction, second ADC, DMA test | No, the chip does not have the hardware, or nothing uses it |
+| Chip temperature | Not read, reports 0 |
+
+Found and fixed on the way: the older comma 3 CAN driver erased the chip's "frame lost" flag without counting it, so lost CAN frames were invisible.
+
+Run the emulated tests with `scons` in `panda/`, then `pip install unicorn pyelftools` and `python tests/test_comma3_emulated.py`. Without those two packages the tests are skipped.
+
+Measure on the bench, because an emulator cannot show it:
+
+- `total_rx_lost_cnt` has to stay 0 on all three buses. The chip buffers 3 frames, about 0.9 ms on a full bus. The longest interrupt is estimated at 0.3 to 0.4 ms.
+- `interrupt_load` with the car's full CAN traffic.
+- `faults` has to stay 0 from cold to hot.
+- Relay, harness orientation, ignition and fan.
+
 ### Phase 3: USB link
 
 1. Add `panda_usb.cc` and the connection interface to `pandad`. 1.0 speaks only SPI.
@@ -173,6 +196,7 @@ Gate: every safety test passes, launch acceleration stays at or below 2 m/s² in
 
 - Phases 1, 3 and 4 compile on a PC. They have not been compiled or run on a comma 3.
 - Building on the device needs the `comma-deps-libusb` package. Check that the StarPilot OS image includes it.
+- Firmware timing is estimated from instruction counts.
 - Conflict counts in this plan come from trial merges.
 - The Subaru branch's safety tests were not run.
 - Everything about the specific device is unknown until Phase 0.
