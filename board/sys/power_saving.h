@@ -9,7 +9,7 @@
 // Low power state "stop mode" is only entered from SAFETY_SILENT when no safety function is active and exited via reset which is a safe state.
 
 bool power_save_enabled = false;
-#ifdef ALLOW_DEBUG
+#if defined(ALLOW_DEBUG) && defined(STM32H7)
 volatile bool stop_mode_requested = false;
 #endif
 
@@ -55,6 +55,7 @@ void set_power_save_state(bool enable) {
   }
 }
 
+#ifdef STM32H7
 static void enter_stop_mode(void) {
   // the SPI CS interrupt shares an IRQ with the FDCAN3 RX wakeup line, and doesn't clear its pending bit
   nvic_disable(EXTI15_10_IRQn);
@@ -165,5 +166,6 @@ static void enter_stop_mode(void) {
 
   NVIC_SystemReset();
 }
+#endif  // STM32H7
 
 #endif  // BOARD_SYS_POWER_SAVING_H

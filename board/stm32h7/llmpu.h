@@ -3,7 +3,8 @@
 
 #include "opendbc/safety/declarations.h"
 
-// linker symbols, see stm32h7x5_flash.ld
+// shared with the F4, both are ARMv7-M
+// linker symbols, see stm32h7x5_flash.ld and stm32f4_flash.ld
 extern uint32_t safety_start;
 extern uint32_t stack_guard;
 

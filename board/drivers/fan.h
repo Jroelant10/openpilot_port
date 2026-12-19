@@ -6,6 +6,9 @@
 struct fan_state_t fan_state;
 
 static const uint8_t FAN_TICK_FREQ = 8U;
+#ifdef STM32F4
+static const uint8_t FAN_STALL_THRESHOLD_MIN = 3U;
+#endif
 
 void fan_set_power(uint8_t percentage) {
   if (percentage > 0U) {
@@ -16,6 +19,9 @@ void fan_set_power(uint8_t percentage) {
 }
 
 void fan_init(void) {
+  #ifdef STM32F4
+  fan_state.stall_threshold = FAN_STALL_THRESHOLD_MIN;
+  #endif
   fan_state.cooldown_counter = current_board->fan_enable_cooldown_time * FAN_TICK_FREQ;
   llfan_init();
 }
@@ -28,6 +34,24 @@ void fan_tick(void) {
     fan_state.tach_counter = 0U;
     fan_state.rpm = (fan_rpm_fast + (3U * fan_state.rpm)) / 4U;
 
+    bool fan_stalled = false;
+    #ifdef STM32F4
+    // the comma 3 fan driver can latch off, disabling it for one tick resets it
+    if (current_board->fan_stall_recovery) {
+      if (fan_state.power > 0U) {
+        fan_state.stall_counter = (fan_rpm_fast == 0U) ? MIN(fan_state.stall_counter + 1U, 254U) : 0U;
+        if (fan_state.stall_counter > (fan_state.stall_threshold * FAN_TICK_FREQ)) {
+          fan_stalled = true;
+          fan_state.stall_counter = 0U;
+          fan_state.stall_threshold = CLAMP(fan_state.stall_threshold + 2U, FAN_STALL_THRESHOLD_MIN, 8U);
+        }
+      } else {
+        fan_state.stall_counter = 0U;
+        fan_state.stall_threshold = FAN_STALL_THRESHOLD_MIN;
+      }
+    }
+    #endif
+
     // Cooldown counter to prevent noise on tachometer line.
     if (fan_state.power > 0U) {
       fan_state.cooldown_counter = current_board->fan_enable_cooldown_time * FAN_TICK_FREQ;
@@ -39,7 +63,7 @@ void fan_tick(void) {
 
     // Set PWM and enable line
     pwm_set(TIM3, 3, fan_state.power);
-    current_board->set_fan_enabled((fan_state.power > 0U) || (fan_state.cooldown_counter > 0U));
+    current_board->set_fan_enabled(!fan_stalled && ((fan_state.power > 0U) || (fan_state.cooldown_counter > 0U)));
   }
 }
 

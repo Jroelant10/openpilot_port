@@ -16,13 +16,21 @@
 
 #include "board/drivers/can_common.h"
 
+#ifdef STM32F4
+#include "board/drivers/bxcan.h"
+#else
 #include "board/drivers/fdcan.h"
+#endif
 
 #include "board/sys/power_saving.h"
 
 #include "board/can_comms.h"
 #include "board/main_comms.h"
+#ifdef STM32F4
+#include "board/stm32f4/self_test.h"
+#else
 #include "board/drivers/self_test.h"
+#endif
 
 // ****************************** safety mode ******************************
 
@@ -240,6 +248,10 @@ static void tick_handler(void) {
       interrupt_timer_check();
       nvic_check();
       check_option_bytes();
+      #ifdef STM32F4
+      // only one ADC, so this can't run in the main loop next to the harness readings
+      adc_check(current_board->avdd_mV);
+      #endif
 
       // set ignition_can to false after 2s of no CAN seen
       if (ignition_can_cnt > 2U) {
@@ -260,7 +272,14 @@ static void tick_handler(void) {
       mpu_check();
     }
 
+    #ifdef STM32F4
+    // not on top of the 1Hz work, the CAN RX FIFOs overflow after 3 frames
+    if (loop_counter != 0U) {
+      self_test_tick();
+    }
+    #else
     self_test_tick();
+    #endif
 
     loop_counter++;
     loop_counter %= 8U;
@@ -354,22 +373,32 @@ int main(void) {
   }
   fault_cookie = 0U;
   // cleared so the next boot shows only its own reset
+  #ifdef STM32F4
+  print("CSR 0x"); puth(RCC->CSR); print("\n");
+  RCC->CSR |= RCC_CSR_RMVF;
+  #else
   print("RSR 0x"); puth(RCC->RSR); print("\n");
   RCC->RSR |= RCC_RSR_RMVF;
+  #endif
 
   print("**** INTERRUPTS ON ****\n");
   enable_interrupts();
 
   // LED should keep on blinking all the time
   while (true) {
-    #ifdef ALLOW_DEBUG
+    #if defined(ALLOW_DEBUG) && defined(STM32H7)
     if (stop_mode_requested) {
       enter_stop_mode();
     }
     #endif
+    #ifdef STM32F4
+    clock_check_measure();
+    #endif
     if (!power_save_enabled) {
+      #ifdef STM32H7
       // ADC_SM_3, takes milliseconds so not in an interrupt
       adc_check(current_board->avdd_mV);
+      #endif
 
       // useful for debugging, fade breaks = panda is overloaded
       for (uint32_t fade = 0U; fade < MAX_LED_FADE; fade += 1U) {
@@ -386,11 +415,13 @@ int main(void) {
         delay((MAX_LED_FADE - fade) >> 4);
       }
     } else {
+      #ifdef STM32H7
       if ((hw_type == HW_TYPE_CUATRO) && !current_board->read_som_gpio()) {
         assert_fatal(safety_setup.current_safety_mode == SAFETY_SILENT, "Error: Entering low power mode while not in SAFETY_SILENT. Hanging\n");
         enter_stop_mode(); // deep sleep, wakes on CAN or SBU activity
         assert_fatal(false, "Error: enter_stop_mode returned after system reset. Hanging\n");
       }
+      #endif
       // cppcheck-suppress misra-c2012-17.3 ; CMSIS __WFI macro expands to inline asm
       __WFI();
       SCB->SCR &= ~SCB_SCR_SLEEPDEEP_Msk;

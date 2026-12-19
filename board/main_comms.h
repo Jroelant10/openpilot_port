@@ -1,7 +1,7 @@
 #ifndef BOARD_MAIN_COMMS_H
 #define BOARD_MAIN_COMMS_H
 
-// linker symbol, see stm32h7x5_flash.ld
+// linker symbol, see the linker scripts
 extern int app_start[0xc000]; // Only first 3 sectors of size 0x4000 are used
 
 // Prototypes
@@ -103,7 +103,7 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
       resp_len = 2;
       break;
     // **** 0xb5: request deep sleep, wakes on CAN or SBU
-    #ifdef ALLOW_DEBUG
+    #if defined(ALLOW_DEBUG) && defined(STM32H7)
     case 0xb5:
       set_safety_mode(SAFETY_SILENT, 0U);
       set_power_save_state(true);
@@ -322,7 +322,10 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
         NVIC_SetPendingIRQ(TICK_TIMER_IRQ);
       } else if (req->param1 == 3U) {
         // halves the counts per LSI capture
-        register_set(&(TIM16->PSC), 1U, 0xFFFFU);
+        register_set(&(CLOCK_CHECK_TIMER->PSC), 1U, 0xFFFFU);
+        #ifdef STM32F4
+        CLOCK_CHECK_TIMER->EGR = TIM_EGR_UG;
+        #endif
       } else if (req->param1 == 4U) {
         // an unused IRQ, outside nvic_enable
         NVIC_EnableIRQ(WWDG_IRQn);
@@ -348,16 +351,30 @@ int comms_control_handler(ControlPacket_t *req, uint8_t *resp) {
       } else if (req->param1 == 1U) {
         register_set(&(INTERRUPT_TIMER->PSC), (INTERRUPT_TIMER->PSC * 23U) / 20U, 0xFFFFU);
       } else if (req->param1 == 2U) {
+        #ifdef STM32F4
+        ADC->CCR &= ~ADC_CCR_TSVREFE;
+        #else
         ADC3_COMMON->CCR &= ~ADC_CCR_VREFEN;
+        #endif
       } else if (req->param1 == 3U) {
         register_set(&(TICK_TIMER->PSC), (TICK_TIMER->PSC * 23U) / 20U, 0xFFFFU);
       } else if (req->param1 == 4U) {
         // raw writes, outside the register map
+        #ifdef STM32F4
+        CAN1->IER ^= CAN_IER_FOVIE1;
+        #else
         FDCAN1->IE ^= FDCAN_IE_TCFE;
+        #endif
       } else if (req->param1 == 5U) {
+        #ifdef STM32F4
+        RCC->APB1ENR |= RCC_APB1ENR_TIM13EN;
+        #else
         RCC->APB1LENR |= RCC_APB1LENR_TIM13EN;
+        #endif
+      #ifdef STM32H7
       } else if (req->param1 == 6U) {
         harness_adc2_offset_mV = 500U;
+      #endif
       } else if (req->param1 == 7U) {
         // a third MPU region, on unused FMC space
         MPU->RNR = MPU_REGION_STACK_GUARD + 1U;
