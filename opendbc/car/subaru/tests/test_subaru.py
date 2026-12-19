@@ -876,3 +876,32 @@ class TestSubaruSteerRateFaultAvoidance(unittest.TestCase):
 
   def test_a_slow_wheel_keeps_the_request(self):
     assert all(self._request_bits(10, seconds=3.0))
+
+
+class TestSubaruEsDistanceSafetyFields(unittest.TestCase):
+  def test_global_es_distance_clears_cruise_epb_under_long(self):
+    from opendbc.car.subaru.subarucan import create_es_distance
+    packer = CANPacker("subaru_global_2017_generated")
+    parser = CANParser("subaru_global_2017_generated", [("ES_Distance", 20)], 0)
+    src = {s: 0 for s in ["CHECKSUM", "Signal1", "Cruise_Fault", "Cruise_Throttle", "Signal2", "Car_Follow",
+                          "Low_Speed_Follow", "Cruise_Soft_Disable", "Signal7", "Cruise_Brake_Active",
+                          "Distance_Swap", "Cruise_EPB", "Signal4", "Close_Distance", "Signal5",
+                          "Cruise_Cancel", "Cruise_Set", "Cruise_Resume", "Signal6"]}
+    src["Cruise_EPB"] = 1
+    src["Cruise_Fault"] = 1
+    addr, dat, _ = create_es_distance(packer, 0, src, 0, False, long_enabled=True, brake_cmd=False, cruise_throttle=1818)
+    parser.update([(0, [CanData(addr, dat, 0)])])
+    self.assertEqual(parser.vl["ES_Distance"]["Cruise_EPB"], 0)
+    self.assertEqual(parser.vl["ES_Distance"]["Cruise_Fault"], 0)
+
+  def test_preglobal_es_distance_clears_cruise_fault_under_long(self):
+    from opendbc.car.subaru.subarucan import create_preglobal_es_distance
+    packer = CANPacker("subaru_outback_2015_generated")
+    parser = CANParser("subaru_outback_2015_generated", [("ES_Distance", 20)], 0)
+    src = {s: 0 for s in ["Cruise_Throttle", "Signal1", "Car_Follow", "Signal2", "Cruise_Brake_Active",
+                          "Distance_Swap", "Standstill", "Signal3", "Close_Distance", "Signal4",
+                          "Standstill_2", "Cruise_Fault", "Signal5", "COUNTER", "Signal6", "Cruise_Button", "Signal7"]}
+    src["Cruise_Fault"] = 1
+    addr, dat, _ = create_preglobal_es_distance(packer, 0, src, long_enabled=True, brake_cmd=False, cruise_throttle=1818)
+    parser.update([(0, [CanData(addr, dat, 0)])])
+    self.assertEqual(parser.vl["ES_Distance"]["Cruise_Fault"], 0)

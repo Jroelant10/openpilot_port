@@ -65,6 +65,7 @@ def create_es_distance(packer, frame, es_distance_msg, bus, pcm_cancel_cmd, long
     camera_active = not (camera_stopped or es_distance_msg["Cruise_Fault"])
     values["Cruise_Soft_Disable"] = int(es_distance_msg["Cruise_Soft_Disable"]) if brake_lights and camera_active else 0
     values["Cruise_Fault"] = 0
+    values["Cruise_EPB"] = 0
 
     values["Cruise_Brake_Active"] = brake_cmd
 
@@ -439,6 +440,7 @@ def create_preglobal_es_distance(packer, cruise_button, es_distance_msg, long_en
   if long_enabled:
     values["Cruise_Throttle"] = cruise_throttle
     values["Cruise_Brake_Active"] = brake_cmd
+    values["Cruise_Fault"] = 0
 
   values["Checksum"] = subaru_preglobal_checksum(packer, values, "ES_Distance")
 

@@ -333,14 +333,17 @@ static bool subaru_tx_hook(const CANPacket_t *msg) {
   if (msg->addr == MSG_SUBARU_ES_Distance) {
     uint32_t cruise_throttle = GET_BYTES_LE(msg, 2, 2) & 0x1FFFU;
     bool cruise_cancel = GET_BIT(msg, 56U);
+    bool cruise_epb = GET_BIT(msg, 38U);
 
     if (safety_setup.subaru_longitudinal) {
       // the camera's ES_Distance rides with its ES_Brake while it brakes
-      violation = longitudinal_gas_checks((int)cruise_throttle, SUBARU_LONG_LIMITS) || safety.subaru_stock_aeb;
+      violation = longitudinal_gas_checks((int)cruise_throttle, SUBARU_LONG_LIMITS) || safety.subaru_stock_aeb ||
+                  (cruise_epb && safety.vehicle_moving);
     } else {
       // If openpilot is not controlling long, only allow ES_Distance for cruise cancel requests,
       // (when Cruise_Cancel is true, and Cruise_Throttle is inactive)
-      violation = (cruise_throttle != (uint32_t)SUBARU_LONG_LIMITS.inactive_gas) || !cruise_cancel;
+      violation = (cruise_throttle != (uint32_t)SUBARU_LONG_LIMITS.inactive_gas) || !cruise_cancel ||
+                  (cruise_epb && safety.vehicle_moving);
     }
   }
 

@@ -176,6 +176,14 @@ class TestSubaruLongitudinalSafetyBase(TestSubaruSafetyBase, common.Longitudinal
     self._set_speed(0.)
     self.assertFalse(self._tx(self._send_gas_msg(3400)))
 
+  def test_epb_blocked_while_moving(self):
+    self.safety.set_controls_allowed(True)
+    self._set_speed(0.)
+    epb_msg = self.packer.make_can_msg_safety("ES_Distance", self.ALT_MAIN_BUS, {"Cruise_Throttle": self.INACTIVE_GAS, "Cruise_EPB": 1})
+    self.assertTrue(self._tx(epb_msg))
+    self._set_speed(5.)
+    self.assertFalse(self._tx(epb_msg))
+
   def test_rpm_safety_check(self):
     self._generic_limit_safety_check(self._send_rpm_msg, self.MIN_RPM, self.MAX_RPM, 0, self.MAX_POSSIBLE_RPM, 1)
 
