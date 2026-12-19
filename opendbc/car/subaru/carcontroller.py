@@ -262,7 +262,7 @@ class CarController(CarControllerBase, CameraCopiesController):
                                       self.p.THR_DECEL_V)) * thr_closed
       brake_accel = min(0.0, accel_ff - accel_thr_min)
       apply_brake = int(round(np.interp(brake_accel,
-                                        CarControllerParams.BRAKE_LOOKUP_BP, CarControllerParams.BRAKE_LOOKUP_V)))
+                                        self.p.BRAKE_LOOKUP_BP, self.p.BRAKE_LOOKUP_V)))
 
       # Do not dribble the brake: anything under the deadband is drag, not deceleration. The
       # threshold is hysteretic because a demand parked on a single one toggles the brake, and
@@ -283,7 +283,7 @@ class CarController(CarControllerBase, CameraCopiesController):
       # The planner's floor asks for all the brake there is, and the law leaves it 80 to 90 counts short
       # of BRAKE_MAX once the closed throttle's share is taken off, more on a descent.
       apply_brake = max(apply_brake, int(round(np.interp(accel, [CarControllerParams.ACCEL_MIN, CarControllerParams.ACCEL_MIN + FULL_BRAKE_SPAN],
-                                                         [CarControllerParams.BRAKE_MAX, 0.0]))))
+                                                         [self.p.BRAKE_MAX, 0.0]))))
 
       # The upper limit is speed dependent for the same reason the panda's is: a flat count is a
       # different acceleration at every speed. Clip here rather than let the panda refuse the
@@ -294,7 +294,7 @@ class CarController(CarControllerBase, CameraCopiesController):
                         self.p.THROTTLE_MAX)
       cruise_throttle = np.clip(apply_throttle, CarControllerParams.THROTTLE_MIN, thr_ceiling)
       cruise_rpm = np.clip(apply_rpm, CarControllerParams.RPM_MIN, CarControllerParams.RPM_MAX)
-      cruise_brake = np.clip(apply_brake, CarControllerParams.BRAKE_MIN, CarControllerParams.BRAKE_MAX)
+      cruise_brake = np.clip(apply_brake, CarControllerParams.BRAKE_MIN, self.p.BRAKE_MAX)
 
       # The camera's own ACC brakes behind a lead whenever ours does, and a brake command of its
       # own the car does not honor faults it once it moves on (452 asked, 299 given, fault at the
@@ -307,7 +307,7 @@ class CarController(CarControllerBase, CameraCopiesController):
         self.leaving_hold = False
       mirror_cam = cam_acc_braking and cam_brake > cruise_brake and not self.leaving_hold
       if mirror_cam:
-        cruise_brake = min(int(cam_brake), CarControllerParams.BRAKE_MAX)
+        cruise_brake = min(int(cam_brake), self.p.BRAKE_MAX)
         self.braking = True
 
       # no drive against the camera's brake

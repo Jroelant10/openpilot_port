@@ -270,7 +270,8 @@ static LongitudinalLimits subaru_long_limits(void) {
     .min_gas = 808,       // appears to be engine braking
     .max_gas = SUBARU_MAX_GAS,
     .inactive_gas = 1818,  // this is zero acceleration
-    .max_brake = 600,     // approx -3.5 m/s^2
+    // approx -3.5 m/s^2; the Ascent makes -2.9 at 600 and its own camera reaches 729
+    .max_brake = safety_setup.subaru_ascent ? 700 : 600,
 
     .min_transmission_rpm = 0,
     .max_transmission_rpm = 3600,

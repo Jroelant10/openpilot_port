@@ -472,6 +472,12 @@ _ASCENT_LONG: dict = {
   "THROTTLE_MAX": 5000,
   "THROTTLE_MAX_BP": [0.0, 9.0, 36.0],  # m/s
   "THROTTLE_MAX_V": [2618, 3600, 5000],
+  # The brake's own deceleration against its counts over 255 s of steady braking on a 2020 Ascent, stock and
+  # openpilot, grade and the closed throttle's share removed: the shared line to about 430 counts, then weaker,
+  # -2.93 m/s^2 at 592. 700 is the panda's cap for this car (safety/modes/subaru.h), under the 729 stock reaches.
+  "BRAKE_MAX": 700,
+  "BRAKE_LOOKUP_BP": [-3.35, -2.25, 0.0],  # m/s^2
+  "BRAKE_LOOKUP_V": [700, 435, 0],
 }
 
 # Stock EyeSight's own commands on a 2023 Forester, grade corrected, to 18 m/s: the throttle hold is the

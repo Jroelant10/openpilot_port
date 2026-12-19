@@ -520,6 +520,12 @@ class TestSubaruLongHold(unittest.TestCase):
     CP = interfaces["SUBARU_ASCENT"].get_params("SUBARU_ASCENT", dict.fromkeys(range(7), {}), [], alpha_long=True, is_release=False, docs=False)
     assert CP.safetyConfigs[0].safetyParam == SubaruSafetyFlags.LONG | SubaruSafetyFlags.ASCENT
     assert CarControllerParams(CP).THROTTLE_MAX == 5000
+    p = CarControllerParams(CP)
+    assert (p.BRAKE_MAX, max(p.BRAKE_LOOKUP_V)) == (700, 700) and CarControllerParams.BRAKE_MAX == 600
+    # the shared line to 435 counts, then weaker: 592 counts for the -2.9 m/s^2 the car made at them
+    shared = np.interp(-2.25, CarControllerParams.BRAKE_LOOKUP_BP, CarControllerParams.BRAKE_LOOKUP_V)
+    assert abs(np.interp(-2.25, p.BRAKE_LOOKUP_BP, p.BRAKE_LOOKUP_V) - shared) < 60
+    assert abs(np.interp(-2.93, p.BRAKE_LOOKUP_BP, p.BRAKE_LOOKUP_V) - 592) < 15
     for key in set(crosstrek) - measured:
       assert ascent[key] == crosstrek[key], key
     for key in ("THROTTLE_HOLD", "RPM_HOLD", "THROTTLE_GAIN", "THROTTLE_STEP", "RPM_GAIN_UP", "THR_DECEL"):

@@ -447,8 +447,9 @@ class TestSubaruGen1LongitudinalStockAebOffSafety(TestSubaruGen1LongitudinalSafe
 
 
 class TestSubaruGen1AscentLongitudinalSafety(TestSubaruGen1LongitudinalSafety):
-  """The Ascent's gas ceiling is the one its car code clips to."""
+  """The Ascent's gas ceiling and brake cap are the ones its car code clips to."""
   SAFETY_PARAM = SubaruSafetyFlags.LONG | SubaruSafetyFlags.ASCENT
+  MAX_BRAKE = long_tune(CAR.SUBARU_ASCENT)["BRAKE_MAX"]
   MAX_GAS_BP = long_tune(CAR.SUBARU_ASCENT)["THROTTLE_MAX_BP"]
   MAX_GAS_V = long_tune(CAR.SUBARU_ASCENT)["THROTTLE_MAX_V"]
   ABSOLUTE_MAX_GAS = long_tune(CAR.SUBARU_ASCENT)["THROTTLE_MAX"]

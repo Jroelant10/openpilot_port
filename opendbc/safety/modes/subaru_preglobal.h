@@ -230,6 +230,7 @@ static safety_config subaru_preglobal_init(uint16_t param) {
   safety_setup.subaru_pg_outback_2018_torque = GET_FLAG(param, SUBARU_PG_PARAM_OUTBACK_2018_TORQUE);
 
   safety_setup.subaru_longitudinal = false;
+  safety_setup.subaru_ascent = false;
 #ifdef ALLOW_DEBUG
   const uint16_t SUBARU_PG_PARAM_LONGITUDINAL = 2;
   safety_setup.subaru_longitudinal = GET_FLAG(param, SUBARU_PG_PARAM_LONGITUDINAL);
