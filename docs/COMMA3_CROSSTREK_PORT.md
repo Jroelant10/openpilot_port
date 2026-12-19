@@ -1,7 +1,16 @@
 # Port plan: openpilot 1.0 on a comma 3, 2019 Subaru Crosstrek
 
 Written 2026-12-18. Branch `comma3-crosstrek-1.0`, cut from tag `v1.0` (`8773a6b3f`).
-Status: planning. No port code is on this branch yet, and nothing here has run on a device or in a car.
+
+**Do not install this branch yet.** The comma 3's CAN firmware (phase 2) is missing, so it cannot drive.
+
+| Phase | Code | Tested without hardware | Tested on a device |
+|---|---|---|---|
+| 1 Operating system | Done | Yes, 5 tests | No |
+| 2 CAN firmware | Not started | | |
+| 3 USB link | Done | Yes, against a simulated USB chip | No |
+| 4 Camera, sound, device settings | Done | Compiles only | No |
+| 5 to 8 | Not started | | |
 
 ## Summary
 
@@ -35,7 +44,7 @@ I reversed comma's removal commits on top of 1.0. None reversed cleanly. I then 
 | CAN firmware (STM32F4 chip) | panda `1ce986f` | 19 files conflict | 65 files merge cleanly, 30 new files, 11 files conflict (14 places) |
 | USB link to the CAN chip | `96d1b876b` | 9 files conflict | 2 files conflict. The part needed is mostly `panda_usb.cc` (158 lines) |
 
-"Applies cleanly" means the text merged. It has not been compiled.
+"Applies cleanly" means the text merged.
 
 Places in 1.0 that fail or misbehave on a comma 3 even after that:
 
@@ -74,12 +83,12 @@ Gate: hardware is identified, and the restore has been done once, not just read 
 
 ### Phase 1: operating system
 
-1. Add StarPilot's `agnos-c3.json` beside comma's manifest, and select it only when the device reports `comma tici`.
-2. Bring over the check that blocks the incompatible bootloader. Make unknown hardware refuse to flash.
+1. Replace comma's `agnos.json` with StarPilot's comma 3 manifest. This branch is for the comma 3 only, and older updaters read that path directly, so comma's images must not be there at all.
+2. Accept only the known comma 3 bootloader, and only on a device that reports `comma tici`. StarPilot blocks one known bad bootloader, but 1.0 ships a different one that its check would miss.
 3. Resolve the conflicts in `agnos.py`, `hardware.py`, `updater` and the two launch scripts.
 4. Compare OS versions. 1.0 expects 20.8, and StarPilot ships 20.8.3 for the comma 3. Check the 1.0 commits that prepared for a new kernel (`f37cf702d`) and removed permission workarounds (`c86429dfd`).
 
-The boot and system images (4.7 GB) come from StarPilot's hosting, not comma's. Decide whether to trust them or build the OS from source.
+The boot and system images (4.7 GB) come from StarPilot's hosting, not comma's. This was accepted on 2026-12-18.
 
 Gate: tests prove a comma 3 can never select comma's bootloader. Then the device boots, reboots, and recovers after an interrupted update.
 
@@ -157,12 +166,13 @@ Gate: every safety test passes, launch acceleration stays at or below 2 m/s² in
 
 ## Open decisions
 
-1. Trust StarPilot's OS images, or build them?
-2. Is autospeed worth losing EyeSight's emergency braking?
-3. Is there a bench setup (12 V supply, harness, spare CAN interface) for phases 2 to 5?
+1. Is autospeed worth losing EyeSight's emergency braking?
+2. The bench setup for phases 2 to 5 is being put together.
 
 ## Not verified
 
-- No code was compiled for this plan. Conflict counts come from trial merges.
+- Phases 1, 3 and 4 compile on a PC. They have not been compiled or run on a comma 3.
+- Building on the device needs the `comma-deps-libusb` package. Check that the StarPilot OS image includes it.
+- Conflict counts in this plan come from trial merges.
 - The Subaru branch's safety tests were not run.
 - Everything about the specific device is unknown until Phase 0.
