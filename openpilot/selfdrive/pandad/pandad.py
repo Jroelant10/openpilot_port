@@ -11,11 +11,15 @@ from openpilot.common.hardware import HARDWARE
 from openpilot.common.swaglog import cloudlog
 
 
+# USB enumeration on the comma 3 is slower than SPI
+PANDA_TIMEOUT, RECOVER_TIMEOUT = (5, 15) if HARDWARE.get_device_type() == "tici" else (1, 5)
+
+
 def panda_ready() -> bool:
   """Is the panda up and running the firmware we ship?"""
   try:
     # a healthy panda answers on SPI within ~200ms of reset
-    if not Panda.wait_for_panda(None, timeout=1):
+    if not Panda.wait_for_panda(None, timeout=PANDA_TIMEOUT):
       cloudlog.warning("no panda found")
       return False
     with Panda(cli=False) as p:
@@ -36,11 +40,11 @@ def flash_panda() -> None:
   """Reflash bootstub + app from the ST bootloader. Works from any state the panda can be in."""
   cloudlog.warning("flashing panda")
   HARDWARE.recover_internal_panda()
-  assert Panda.wait_for_dfu(None, timeout=5), "panda didn't enter DFU"
+  assert Panda.wait_for_dfu(None, timeout=RECOVER_TIMEOUT), "panda didn't enter DFU"
   with PandaDFU(None) as dfu:
     dfu.recover()
 
-  assert Panda.wait_for_panda(None, timeout=5), "panda didn't boot into bootstub"
+  assert Panda.wait_for_panda(None, timeout=RECOVER_TIMEOUT), "panda didn't boot into bootstub"
   with Panda(cli=False) as p:
     p.flash()
   cloudlog.warning("done flashing panda")

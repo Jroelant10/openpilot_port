@@ -13,8 +13,13 @@
 const bool PANDAD_MAXOUT = getenv("PANDAD_MAXOUT") != nullptr;
 
 Panda::Panda(std::string serial) {
-  handle = std::make_unique<PandaSpiHandle>(serial);
-  LOGW("connected to %s over SPI", serial.c_str());
+  try {
+    handle = std::make_unique<PandaUsbHandle>(serial);
+    LOGW("connected to %s over USB", serial.c_str());
+  } catch (std::exception &e) {
+    handle = std::make_unique<PandaSpiHandle>(serial);
+    LOGW("connected to %s over SPI", serial.c_str());
+  }
 
   hw_type = get_hw_type();
   can_reset_communications();
@@ -24,8 +29,13 @@ std::string Panda::hw_serial() {
   return handle->hw_serial;
 }
 
+bool Panda::connected() {
+  return handle->connected;
+}
+
 std::vector<std::string> Panda::list() {
-  return PandaSpiHandle::list();
+  auto serials = PandaUsbHandle::list();
+  return serials.empty() ? PandaSpiHandle::list() : serials;
 }
 
 void Panda::set_safety_model(cereal::CarParams::SafetyModel safety_model, uint16_t safety_param) {

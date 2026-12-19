@@ -32,6 +32,7 @@ dependencies = [
   "comma-deps-ffmpeg",
   "comma-deps-zstd",
   "comma-deps-json11",
+  "comma-deps-libusb",  # comma 3 internal panda
   "comma-deps-gcc-arm-none-eabi",
 
   # athena
