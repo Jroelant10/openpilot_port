@@ -497,17 +497,18 @@ _FORESTER_2022_LONG: dict = {
 # A 2019 Outback 3.6R, from 12 minutes of stock cruise with the grade removed (34 of driving, to 28 m/s):
 # the hold pair, and the throttle and RPM it adds per m/s^2 above 8 m/s, two to three and a half times
 # the Forester's. Stock tops out near 4700 counts. The ceiling is three points, the same three the panda
-# holds (safety/modes/subaru_preglobal.h), the most stock commands at each speed; at a walk that makes
-# about +1.0 m/s^2. The hold, the throttle gain to 23 m/s and the closed-throttle deceleration to 10 m/s
-# are the car's response to openpilot's own commands over 29 minutes with no pedal, two longitudinal
-# maneuver runs among them; the top gain point is stock's and the rest of the coastdown the Forester's.
-# The public 2018-19 Outbacks, on other engine firmware, hold on the Forester's pair instead, so this
-# entry is keyed on the engine.
+# holds (safety/modes/subaru_preglobal.h): 2618 at 3 m/s (matching gen1's 0 m/s +2.0 m/s^2 floor, since
+# stock's 2330 crawl pinned 96% of openpilot pull-aways around +0.8 to +1.0 m/s^2; 2618 yields ~+1.3 to
+# +1.4 m/s^2 on the H6) and stock's maxima at 8 and 15.5 m/s. The hold, the throttle gain to 23 m/s and
+# the closed-throttle deceleration to 10 m/s are the car's response to openpilot's own commands over 29
+# minutes with no pedal, two longitudinal maneuver runs among them; the top gain point is stock's and the
+# rest of the coastdown the Forester's. The public 2018-19 Outbacks, on other engine firmware, hold on the
+# Forester's pair instead, so this entry is keyed on the engine.
 _OUTBACK_H6_LONG: dict = {
   **_FORESTER_LONG,
   "THROTTLE_MAX": 4590,
   "THROTTLE_MAX_BP": [3.0, 8.0, 15.5],  # m/s
-  "THROTTLE_MAX_V": [2330, 4090, 4590],
+  "THROTTLE_MAX_V": [2618, 4090, 4590],
   "THROTTLE_HOLD_BP": [0.0, 4.25, 6.75, 9.5, 11.0, 13.0, 15.0, 16.0, 18.0, 20.0, 22.0, 24.0, 28.0, 31.0],
   "THROTTLE_HOLD_V": [1818, 1915, 2065, 2170, 2220, 2232, 2340, 2400, 2480, 2715, 2850, 2970, 3060, 3130],
   "RPM_HOLD_BP": [0.0, 8.0, 10.0, 20.0, 23.0, 25.0, 27.0],

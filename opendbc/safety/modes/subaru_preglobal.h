@@ -51,8 +51,9 @@
   {.msg = {{MSG_SUBARU_PG_Brake_Pedal,     SUBARU_PG_MAIN_BUS, 4, 50U, .ignore_checksum = true, .ignore_counter = true, .ignore_quality_flag = true}, { 0 }, { 0 }}},  \
 
 // The 2018-19 Outback 3.6R's camera asks two to three times gen1's throttle for the same acceleration, so
-// the flat-six gets its own gas ceiling (SUBARU_PG_PARAM_ENGINE_H6): three points on the most stock EyeSight
-// commands at each speed on a 3.6R. Non-H6 pre-global cars run the Forester's tune and keep gen1's ceiling.
+// the flat-six gets its own gas ceiling (SUBARU_PG_PARAM_ENGINE_H6): gen1's 2618 floor at 3 m/s (stock's
+// 2330 crawl pinned openpilot pull-aways around +0.8-1.0 m/s^2; 2618 stays well under +2.0 m/s^2 on the H6)
+// and stock EyeSight's maxima at 8 and 15.5 m/s. Non-H6 pre-global cars run the Forester's tune and keep gen1's ceiling.
 static LongitudinalLimits subaru_pg_long_limits(void) {
   const LongitudinalLimits gen1 = subaru_long_limits();
   if (!safety_setup.subaru_pg_engine_h6) {
@@ -60,7 +61,7 @@ static LongitudinalLimits subaru_pg_long_limits(void) {
   }
   const struct lookup_t SUBARU_PG_MAX_GAS_LOOKUP = {
     {3.0f, 8.0f, 15.5f},           // m/s
-    {2330.0f, 4090.0f, 4590.0f},
+    {2618.0f, 4090.0f, 4590.0f},
   };
   // read a little fast, as gen1's is: a stale speed must not refuse a frame the controller clipped
   const float fudged_speed = vehicle_speed_ms(safety.vehicle_speed.max) + 1.0f;

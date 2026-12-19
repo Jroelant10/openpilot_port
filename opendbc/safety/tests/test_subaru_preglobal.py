@@ -292,7 +292,7 @@ class TestSubaruPreglobalOutbackH6LongitudinalSafety(TestSubaruPreglobalOutback2
 
   # mirrors SUBARU_PG_MAX_GAS_LOOKUP in opendbc/safety/modes/subaru_preglobal.h
   MAX_GAS_BP = [3., 8., 15.5]
-  MAX_GAS_V = [2330., 4090., 4590.]
+  MAX_GAS_V = [2618., 4090., 4590.]
   MAX_GAS_CAP = None
 
 
