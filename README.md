@@ -1,3 +1,8 @@
+> [!WARNING]
+> **Experimental port of openpilot 1.0 to the comma 3, for a 2019 Subaru Crosstrek. Do not install it in a car.**
+> None of the comma 3 code has run on a real device yet. This is a personal project, not made or supported by comma.
+> Status and plan: [docs/COMMA3_CROSSTREK_PORT.md](docs/COMMA3_CROSSTREK_PORT.md). comma's original readme follows.
+
 <div align="center" style="text-align: center;">
 
 <h1>openpilot</h1>
