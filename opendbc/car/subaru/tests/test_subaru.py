@@ -905,3 +905,32 @@ class TestSubaruEsDistanceSafetyFields(unittest.TestCase):
     addr, dat, _ = create_preglobal_es_distance(packer, 0, src, long_enabled=True, brake_cmd=False, cruise_throttle=1818)
     parser.update([(0, [CanData(addr, dat, 0)])])
     self.assertEqual(parser.vl["ES_Distance"]["Cruise_Fault"], 0)
+
+
+class TestSubaruGear(unittest.TestCase):
+  PARK, REVERSE, NEUTRAL, DRIVE = 4, 3, 2, 121
+  MANUAL_STEPS = [129 + 8 * step for step in range(1, 9)]
+
+  def _gear_shifter(self, platform, raw_gear):
+    CarInterface = interfaces[platform]
+    CI = CarInterface(CarInterface.get_non_essential_params(platform))
+    packer = CANPacker(DBC[platform][Bus.pt])
+    CI.update([])
+    addr, dat, bus = packer.make_can_msg("Transmission", 0, {"Gear": raw_gear})
+    return CI.update([(0, [CanData(addr, dat, bus)])]).gearShifter
+
+  def test_drive_and_manual_mode_are_drive(self):
+    GearShifter = structs.CarState.GearShifter
+    for platform in CAR:
+      if interfaces[platform].get_non_essential_params(platform).flags & (SubaruFlags.PREGLOBAL | SubaruFlags.HYBRID):
+        continue
+      for raw in (self.DRIVE, *self.MANUAL_STEPS):
+        with self.subTest(platform=platform, raw=raw):
+          self.assertEqual(self._gear_shifter(platform, raw), GearShifter.drive)
+
+  def test_other_gears_are_not_drive(self):
+    GearShifter = structs.CarState.GearShifter
+    for gear, raw in ((GearShifter.park, self.PARK), (GearShifter.reverse, self.REVERSE),
+                      (GearShifter.neutral, self.NEUTRAL), (GearShifter.unknown, 0), (GearShifter.unknown, 200)):
+      with self.subTest(gear=gear, raw=raw):
+        self.assertEqual(self._gear_shifter(CAR.SUBARU_OUTBACK, raw), gear)
