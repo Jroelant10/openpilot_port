@@ -203,7 +203,9 @@ class CarController(CarControllerBase, CameraCopiesController):
       if self.CP.alternativeExperience & ALTERNATIVE_EXPERIENCE.DISABLE_STOCK_AEB:
         self.stock_aeb = False
       elif self.stock_aeb:
-        self.stock_aeb = cam_aeb or cam_brake > self.brake_last
+        # pre-global hands the brake back once the camera asks for none, warning or not (subaru_preglobal.h)
+        cam_holds = cam_aeb and (cam_brake > 0 or not (self.CP.flags & SubaruFlags.PREGLOBAL))
+        self.stock_aeb = cam_holds or cam_brake > self.brake_last
       else:
         self.stock_aeb = cam_aeb and cam_brake > 0 and cam_brake >= self.brake_last
 

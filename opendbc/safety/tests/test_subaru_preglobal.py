@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import json
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -8,6 +10,10 @@ from opendbc.car.subaru.values import SubaruSafetyFlags
 import opendbc.safety.tests.common as common
 from opendbc.car.common.conversions import Conversions as CV
 from opendbc.safety.tests import test_subaru
+from opendbc.safety.tests.libsafety import libsafety_py
+
+# real camera ES_Brake frames from four pre-collision braking events and the camera's ACC braking (see "source")
+AEB_EVENTS = json.loads((Path(__file__).parent / "subaru_preglobal_aeb_events.json").read_text())
 class TestSubaruPreglobalSafety(common.CarSafetyTest, common.DriverTorqueSteeringSafetyTest):
   SAFETY_MODEL = CarParams.SafetyModel.subaruPreglobal
 
@@ -190,12 +196,66 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
         self.assertTrue(self._rx(self._cam_brake_msg(1111, **stage)))
         self.assertTrue(self._cam_burst_forwarded())
         self.assertFalse(self._ours_accepted())
+        # latched while the camera still asks for non-zero pressure mid-event
+        self.assertTrue(self._rx(self._cam_brake_msg(10, **stage)))
+        self.assertTrue(self._cam_burst_forwarded())
+        # an empty camera frame hands the brake back even while warning/stage bits linger
+        self.assertTrue(self._rx(self._cam_brake_msg(0, **stage)))
+        self.assertFalse(self._cam_burst_forwarded())
+        self.assertTrue(self._ours_accepted())
+        self.assertTrue(self._rx(self._cam_brake_msg(1111, **stage)))
+        self.assertTrue(self._cam_burst_forwarded())
         # the stage ends with the camera still above openpilot's last brake: it keeps the brakes
         self.assertTrue(self._rx(self._cam_brake_msg(300)))
         self.assertTrue(self._cam_burst_forwarded())
         self.assertTrue(self._rx(self._cam_brake_msg(100)))
         self.assertFalse(self._cam_burst_forwarded())
         self.assertTrue(self._ours_accepted())
+
+  @staticmethod
+  def _logged_frame(hex_dat):
+    dat = bytes.fromhex(hex_dat)
+    raw = int.from_bytes(dat, "little")
+    return libsafety_py.make_CANPacket(0x160, 2, dat), raw & 0xFFFF, raw
+
+  def _replay_aeb(self, frames, cruise_engaged, our_brake=0):
+    self.safety.set_controls_allowed(cruise_engaged)
+    self.assertTrue(self._rx(self._pcm_status_msg(cruise_engaged)))
+    self.assertTrue(self._tx(self._send_brake_msg(our_brake)))
+    out = []
+    for hex_dat in frames:
+      msg, pressure, raw = self._logged_frame(hex_dat)
+      self.assertTrue(self._rx(msg))
+      forwarded = self._cam_burst_forwarded()
+      ours_sent = self._tx(self._send_brake_msg(our_brake))
+      self.assertNotEqual(forwarded, ours_sent, "exactly one ES_Brake reaches the car")
+      out.append((pressure, raw, pressure if forwarded else our_brake))
+    return out
+
+  def test_logged_events_reach_the_brake_whole_with_cruise_off(self):
+    for event in AEB_EVENTS["events"]:
+      with self.subTest(event=event["label"]):
+        out = self._replay_aeb(event["es_brake"], cruise_engaged=False)
+        self.assertEqual([got for _, _, got in out], [pressure for pressure, _, _ in out])
+        self.assertEqual(max(got for _, _, got in out), max(pressure for pressure, _, _ in out))
+        self.assertFalse(self._cam_burst_forwarded())
+
+  def test_logged_events_take_the_brake_from_openpilot_engaged(self):
+    for event in AEB_EVENTS["events"]:
+      with self.subTest(event=event["label"]):
+        out = self._replay_aeb(event["es_brake"], cruise_engaged=True, our_brake=100)
+        self.assertEqual(max(got for _, _, got in out), max(pressure for pressure, _, _ in out))
+        for i, (pressure, raw, got) in enumerate(out):
+          if pressure >= 100 and (raw >> 19) & 1:
+            self.assertEqual(got, pressure, f"frame {i}: the braking stage has the brake")
+          # never drop to 0 while openpilot is asking for 100
+          self.assertTrue(got == 100 or got == pressure > 0, f"frame {i}: camera {pressure}, car got {got}")
+
+  def test_logged_acc_braking_is_never_forwarded(self):
+    self.assertGreater(AEB_EVENTS["acc_braking_count"], 5000)
+    out = self._replay_aeb(AEB_EVENTS["acc_braking_frames"], cruise_engaged=True)
+    self.assertEqual(max(pressure for pressure, _, _ in out), 620)
+    self.assertEqual({got for _, _, got in out}, {0})
 
   def test_precharge_with_cruise_off_is_handed_over(self):
     self.assertTrue(self._rx(self._pcm_status_msg(False)))

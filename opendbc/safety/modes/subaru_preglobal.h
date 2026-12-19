@@ -112,14 +112,16 @@ static void subaru_preglobal_rx_hook(const CANPacket_t *msg) {
   // The camera's pre-collision braking in its ES_Brake: bit 19 is the braking stage, bits 16 and 27 its
   // warning, and bit 22 (Cruise_Brake_Active) with the car's cruise off its pre-charge of 5 to 20 counts,
   // which leads the others by up to a second. Ordinary cruise braking sets none of the first three. The
-  // latch is the global cars': the camera takes the brake when it asks for at least what openpilot is, and
-  // keeps it until its event has ended and it asks no more.
+  // camera takes the brake when it asks for at least what openpilot is, and keeps it while its event still
+  // asks for pressure or exceeds openpilot's brake. Unlike global, an empty camera frame hands the brake
+  // back immediately: bits 16/27 linger up to 0.8 s with 0 pressure after EyeSight releases, and pre-global's
+  // ES_Brake copies the camera's counter so the hand-back stays counter-continuous.
   if (msg_matches(msg, MSG_SUBARU_PG_ES_Brake, SUBARU_PG_CAM_BUS) && ((safety_setup.alternative_experience & ALT_EXP_DISABLE_STOCK_AEB) == 0)) {
     bool cam_precharge = GET_BIT(msg, 22U) && !safety.cruise_engaged_prev;
     bool aeb_event = GET_BIT(msg, 19U) || GET_BIT(msg, 16U) || GET_BIT(msg, 27U) || cam_precharge;
     int stock_brake = (int)GET_BYTES_LE(msg, 0, 2);
     if (safety.subaru_stock_aeb) {
-      safety.subaru_stock_aeb = aeb_event || (stock_brake > safety.subaru_brake);
+      safety.subaru_stock_aeb = (aeb_event && (stock_brake > 0)) || (stock_brake > safety.subaru_brake);
     } else {
       safety.subaru_stock_aeb = aeb_event && (stock_brake > 0) && (stock_brake >= safety.subaru_brake);
     }
