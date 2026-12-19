@@ -4,6 +4,7 @@ import hashlib
 import json
 import lzma
 import os
+from pathlib import Path
 import struct
 import subprocess
 import time
@@ -14,6 +15,32 @@ import requests
 SPARSE_CHUNK_FMT = struct.Struct('H2xI4x')
 
 AGNOS_MANIFEST_FILE = "openpilot/system/hardware/comma/agnos.json"
+
+# This branch only targets the comma 3 (tici). comma's bootloader for newer devices can't boot
+# a tici, so both the device and the bootloader image are allowlisted before any write.
+DEVICE_MODEL_PATH = Path("/sys/firmware/devicetree/base/model")
+SUPPORTED_MODEL = "comma tici"
+TICI_ABL_HASHES = ("32a2174b5f764e95dfc54cf358ba01752943b1b3b90e626149c3da7d5f1830b6", )
+
+
+def check_compatible(update: list[dict]) -> None:
+  try:
+    model = DEVICE_MODEL_PATH.read_text().strip('\0\n ')
+  except OSError as e:
+    raise RuntimeError("can't identify this device, refusing to touch AGNOS") from e
+  if model != SUPPORTED_MODEL:
+    raise RuntimeError(f"this AGNOS is only for '{SUPPORTED_MODEL}', not '{model}'")
+
+  abl = [p for p in update if p['name'] == 'abl']
+  if len(abl) != 1 or abl[0]['hash_raw'].lower() not in TICI_ABL_HASHES:
+    raise RuntimeError("manifest has no known good bootloader for the comma 3")
+
+
+def load_manifest(manifest_path: str) -> list[dict]:
+  with open(manifest_path) as f:
+    update = json.load(f)
+  check_compatible(update)
+  return update
 
 
 class StreamingDecompressor:
@@ -209,7 +236,7 @@ def flash_partition(target_slot_number: int, partition: dict, cloudlog, standalo
 
 
 def swap(manifest_path: str, target_slot_number: int, cloudlog) -> None:
-  update = json.load(open(manifest_path))
+  update = load_manifest(manifest_path)
   for partition in update:
     if not partition.get('full_check', False):
       clear_partition_hash(target_slot_number, partition)
@@ -224,7 +251,7 @@ def swap(manifest_path: str, target_slot_number: int, cloudlog) -> None:
 
 
 def flash_agnos_update(manifest_path: str, target_slot_number: int, cloudlog, standalone=False) -> None:
-  update = json.load(open(manifest_path))
+  update = load_manifest(manifest_path)
 
   cloudlog.info(f"Target slot {target_slot_number}")
 
@@ -233,10 +260,11 @@ def flash_agnos_update(manifest_path: str, target_slot_number: int, cloudlog, st
 
   for partition in update:
     success = False
+    urls = [partition['url'], *partition.get('fallback_urls', [])]
 
     for retries in range(10):
       try:
-        flash_partition(target_slot_number, partition, cloudlog, standalone)
+        flash_partition(target_slot_number, {**partition, 'url': urls[retries % len(urls)]}, cloudlog, standalone)
         success = True
         break
 
@@ -253,7 +281,7 @@ def flash_agnos_update(manifest_path: str, target_slot_number: int, cloudlog, st
 
 
 def verify_agnos_update(manifest_path: str, target_slot_number: int) -> bool:
-  update = json.load(open(manifest_path))
+  update = load_manifest(manifest_path)
   return all(verify_partition(target_slot_number, partition) for partition in update)
 
 
