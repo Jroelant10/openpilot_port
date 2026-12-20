@@ -28,8 +28,8 @@ class TestSubaruPreglobalSafety(common.CarSafetyTest, common.DriverTorqueSteerin
 
   MAX_RT_DELTA = 940
 
-  DRIVER_TORQUE_ALLOWANCE = 75
-  DRIVER_TORQUE_FACTOR = 10
+  DRIVER_TORQUE_ALLOWANCE = 60
+  DRIVER_TORQUE_FACTOR = 50
 
   def _torque_driver_msg(self, torque):
     values = {"Steer_Torque_Sensor": torque}

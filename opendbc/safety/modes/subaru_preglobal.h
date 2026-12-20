@@ -142,8 +142,8 @@ static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
     .max_rt_delta = 940,
     .max_rate_up = 50,
     .max_rate_down = 70,
-    .driver_torque_multiplier = 10,
-    .driver_torque_allowance = 75,
+    .driver_torque_multiplier = 50,
+    .driver_torque_allowance = 60,
     .type = TorqueDriverLimited,
   };
 
