@@ -541,13 +541,23 @@ _FORESTER_PREGLOBAL_LONG: dict = {
 OUTBACK_H6_ENGINE_FW = (b'\xc4\xa3\x40\x40\x07', b'\xb4\x2b\x40\x70\x07')
 IMPREZA_2020_ENGINE_25_BYTE = 0x22
 
+# 2018-19 Outback 2.5i (FB25 CVT): lower engine braking and highway hold than Forester,
+# with THROTTLE_DECEL_FLOOR matched to -THR_DECEL from 9 m/s so throttle closes before braking.
+_OUTBACK_25_LONG: dict = {
+  **_FORESTER_LONG,
+  "THROTTLE_HOLD_V": [1818, 1876, 1958, 1980, 2030, 2030, 2110, 2180, 2245, 2245, 2310, 2374, 2492, 2608, 2751, 2812, 2825],
+  "THROTTLE_GAIN_V": [480, 615, 600, 895, 1250, 1550],
+  "THR_DECEL_V": [0.22, 0.15, -0.17, -0.21, -0.31, -0.33, -0.34, -0.35, -0.33, -0.37, -0.39],
+  "THROTTLE_DECEL_FLOOR_BP": [5.0, 8.0, 9.0, 12.0, 16.0, 20.0, 24.0, 28.0],  # m/s
+  "THROTTLE_DECEL_FLOOR_V": [0.15, 0.25, 0.33, 0.34, 0.35, 0.33, 0.37, 0.39],
+}
+
 LONG_TUNE: dict = {
   CAR.SUBARU_IMPREZA_2020: dict(_CROSSTREK_LONG),   # 2.0L default; 2.5L selected via ENGINE_25
   CAR.SUBARU_IMPREZA:      dict(_IMPREZA_LONG),
   CAR.SUBARU_FORESTER:     dict(_FORESTER_LONG),    # hold pair measured, 2021 Forester; the rest inherited
   CAR.SUBARU_ASCENT:       dict(_ASCENT_LONG),      # hold, gains, step and coastdown measured; the rest inherited
-  # stock holds this car on the Forester's throttle and RPM within the scatter of 23 min of cruise on six cars; the rest inherited
-  CAR.SUBARU_OUTBACK_PREGLOBAL_2018: dict(_FORESTER_LONG),
+  CAR.SUBARU_OUTBACK_PREGLOBAL_2018: dict(_OUTBACK_25_LONG),  # 3.6R selects _OUTBACK_H6_LONG in long_tune()
   # UNMEASURED - inherited: the pre-global port as the 2018-19 Outback drives it
   CAR.SUBARU_OUTBACK_PREGLOBAL: dict(_FORESTER_LONG),
   CAR.SUBARU_LEGACY_PREGLOBAL: dict(_FORESTER_LONG),

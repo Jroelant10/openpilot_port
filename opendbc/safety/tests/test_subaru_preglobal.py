@@ -151,8 +151,16 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
   def _send_brake_msg(self, brake):
     return self.packer.make_can_msg_safety("ES_Brake", 0, {"Brake_Pressure": brake})
 
-  def _send_gas_msg(self, gas):
-    return self.packer.make_can_msg_safety("ES_Distance", 0, {"Cruise_Throttle": gas})
+  def _send_gas_msg(self, gas, signal1=1):
+    return self.packer.make_can_msg_safety("ES_Distance", 0, {"Cruise_Throttle": gas, "Signal1": signal1})
+
+  def test_gas_signal1(self):
+    for controls_allowed in (False, True):
+      self.safety.set_controls_allowed(controls_allowed)
+      gases = (self.INACTIVE_GAS, self.MAX_GAS) if controls_allowed else (self.INACTIVE_GAS,)
+      for gas in gases:
+        for signal1 in range(8):
+          self.assertEqual(signal1 == 1, self._tx(self._send_gas_msg(gas, signal1)), (controls_allowed, gas, signal1))
 
   def _send_rpm_msg(self, rpm):
     return self.packer.make_can_msg_safety("ES_Status", 0, {"Cruise_RPM": rpm})

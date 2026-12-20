@@ -414,7 +414,8 @@ def create_preglobal_steering_control(packer, frame, apply_torque, steer_req):
   return packer.make_can_msg("ES_LKAS", CanBus.main, values)
 
 
-def create_preglobal_es_distance(packer, cruise_button, es_distance_msg, long_enabled=False, brake_cmd=False, cruise_throttle=0):
+def create_preglobal_es_distance(packer, cruise_button, es_distance_msg, long_enabled=False, brake_cmd=False, cruise_throttle=0,
+                                 engaged=False):
   values = {s: es_distance_msg[s] for s in [
     "Cruise_Throttle",
     "Signal1",
@@ -439,6 +440,11 @@ def create_preglobal_es_distance(packer, cruise_button, es_distance_msg, long_en
 
   if long_enabled:
     values["Cruise_Throttle"] = cruise_throttle
+    # Signal1 holds the upper throttle bits (stock is always 1; 2 commands full throttle).
+    values["Signal1"] = 1
+    # Signal2 bit 1 is camera low-speed ACC cancel; keep only bit 0 (<20 mph flag) while engaged.
+    if engaged:
+      values["Signal2"] = int(es_distance_msg["Signal2"]) & 1
     values["Cruise_Brake_Active"] = brake_cmd
     values["Cruise_Fault"] = 0
 
@@ -462,7 +468,7 @@ def create_preglobal_es_brake(packer, es_brake_msg, long_active, brake_value, br
   return packer.make_can_msg("ES_Brake", CanBus.main, values)
 
 
-def create_preglobal_brake_type(packer, brake_type_msg, cam_brake_active):
+def create_preglobal_brake_type(packer, brake_type_msg, cam_brake_active, cam_brake_lamps):
   # the car's frame whole, its counter included: the camera faults on a counter that does not follow the car's
   values = {s: brake_type_msg[s] for s in [
     "Signal1",
@@ -480,6 +486,7 @@ def create_preglobal_brake_type(packer, brake_type_msg, cam_brake_active):
   ]}
 
   values["Brake_Cruise_On"] = int(cam_brake_active)
+  values["Brake_Light"] = int(bool(brake_type_msg["Brake_Light"]) or bool(cam_brake_lamps))
 
   addr, dat, bus = packer.make_can_msg("Brake_Type", CanBus.camera, values)
   return addr, preglobal_odd_parity(dat, 7), bus

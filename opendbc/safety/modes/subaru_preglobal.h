@@ -174,9 +174,13 @@ static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
     }
 
     // the camera's ES_Distance and ES_Status ride with its ES_Brake while it brakes
-    if ((msg->addr == MSG_SUBARU_PG_ES_Distance) &&
-        (longitudinal_gas_checks((int)(GET_BYTES_LE(msg, 0, 2) & 0x1FFFU), limits) || safety.subaru_stock_aeb)) {
-      tx = false;
+    if (msg->addr == MSG_SUBARU_PG_ES_Distance) {
+      const uint32_t es_throttle = GET_BYTES_LE(msg, 0, 2);
+      // Upper 3 bits of ES_Distance throttle word must stay at stock 1 (2 commands full throttle).
+      const bool stock_top_bits = (es_throttle >> 13) == 1U;
+      if (longitudinal_gas_checks((int)(es_throttle & 0x1FFFU), limits) || !stock_top_bits || safety.subaru_stock_aeb) {
+        tx = false;
+      }
     }
 
     if ((msg->addr == MSG_SUBARU_PG_ES_Status) &&

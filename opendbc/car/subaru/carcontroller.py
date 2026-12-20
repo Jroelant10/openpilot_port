@@ -344,9 +344,11 @@ class CarController(CarControllerBase, CameraCopiesController):
       # that stops matching its own ES_Brake. Under openpilot longitudinal the panda keeps the car's frame
       # from the camera and each one is relayed here, once and in order, saying what the camera asked for.
       if self.CP.openpilotLongitudinalControl:
+        # Camera latches Cruise_Fault if its brake-lamp request goes unanswered in Brake_Type.
         cam_brake_active = CS.es_brake_msg["Cruise_Brake_Active"]
+        cam_brake_lamps = CS.es_brake_msg["Cruise_Brake_Lights"]
         for brake_type_msg in self.unrelayed("Brake_Type", CS):
-          can_sends.append(subarucan.create_preglobal_brake_type(self.packer, brake_type_msg, cam_brake_active))
+          can_sends.append(subarucan.create_preglobal_brake_type(self.packer, brake_type_msg, cam_brake_active, cam_brake_lamps))
 
         # The camera holds the car at a standstill on its own brake until the driver touches the gas, and faults
         # when the car drives off under that hold. Its Throttle is relayed the same way, and carries a gas tap
@@ -375,7 +377,8 @@ class CarController(CarControllerBase, CameraCopiesController):
         self.cruise_button_prev = cruise_button
 
         can_sends.append(subarucan.create_preglobal_es_distance(self.packer, cruise_button, CS.es_distance_msg,
-                                                                self.CP.openpilotLongitudinalControl, cruise_brake > 0, cruise_throttle))
+                                                                self.CP.openpilotLongitudinalControl, cruise_brake > 0, cruise_throttle,
+                                                                engaged=CC.enabled))
 
         if self.CP.openpilotLongitudinalControl:
           can_sends.append(subarucan.create_preglobal_es_status(self.packer, CS.es_status_msg, CC.longActive, cruise_brake > 0, cruise_rpm))
