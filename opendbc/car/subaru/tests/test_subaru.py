@@ -499,8 +499,8 @@ class TestSubaruLongHold(unittest.TestCase):
     return CarInterface(CP)
 
   FORESTER_MEASURED = {"THROTTLE_HOLD_BP", "THROTTLE_HOLD_V", "RPM_HOLD_BP", "RPM_HOLD_V",
-                       "THROTTLE_GAIN_BP", "THROTTLE_GAIN_V", "THROTTLE_STEP_BP", "THROTTLE_STEP_V", "ACCEL_MAX",
-                       "RPM_GAIN_UP_BP", "RPM_GAIN_UP_V", "RPM_GAIN_DOWN", "THR_DECEL_V"}
+                       "THROTTLE_GAIN_BP", "THROTTLE_GAIN_V", "THROTTLE_STEP_V", "ACCEL_MAX",
+                       "RPM_GAIN_UP_BP", "RPM_GAIN_UP_V", "THR_DECEL_V"}
 
   def test_forester_long_tables(self):
     forester, crosstrek = long_tune("SUBARU_FORESTER"), long_tune("SUBARU_IMPREZA_2020")
@@ -508,7 +508,29 @@ class TestSubaruLongHold(unittest.TestCase):
       assert forester[key] != crosstrek[key], key
     for key in set(crosstrek) - self.FORESTER_MEASURED:
       assert forester[key] == crosstrek[key], key
-    assert long_tune("SUBARU_IMPREZA") == crosstrek
+
+  def test_impreza_long_tables(self):
+    impreza = long_tune("SUBARU_IMPREZA")
+    crosstrek_20 = long_tune("SUBARU_IMPREZA_2020")
+    crosstrek_25 = long_tune("SUBARU_IMPREZA_2020", SubaruFlags.ENGINE_25)
+    assert impreza["THROTTLE_HOLD_V"] != crosstrek_20["THROTTLE_HOLD_V"]
+    assert crosstrek_25["RPM_HOLD_V"] != crosstrek_20["RPM_HOLD_V"]
+    assert np.interp(30.0, crosstrek_25["RPM_HOLD_BP"], crosstrek_25["RPM_HOLD_V"]) < np.interp(30.0, crosstrek_20["RPM_HOLD_BP"], crosstrek_20["RPM_HOLD_V"])
+    for tune in (impreza, crosstrek_20, crosstrek_25):
+      for key in ("THROTTLE_HOLD", "RPM_HOLD", "THROTTLE_GAIN", "THROTTLE_STEP", "RPM_GAIN_UP", "THR_DECEL"):
+        assert len(tune[key + "_BP"]) == len(tune[key + "_V"]) and tune[key + "_BP"] == sorted(tune[key + "_BP"]), key
+
+  def test_impreza_2020_engine_selection(self):
+    car = "SUBARU_IMPREZA_2020"
+    fps = dict.fromkeys(range(7), {})
+    fw_20 = [structs.CarParams.CarFw(ecu=structs.CarParams.Ecu.engine, fwVersion=b'\xe6!\x60@\x07')]
+    fw_25 = [structs.CarParams.CarFw(ecu=structs.CarParams.Ecu.engine, fwVersion=b'\xcc"f0\x07')]
+    cp_20 = interfaces[car].get_params(car, fps, fw_20, alpha_long=True, is_release=False, docs=False)
+    cp_25 = interfaces[car].get_params(car, fps, fw_25, alpha_long=True, is_release=False, docs=False)
+    assert not (cp_20.flags & SubaruFlags.ENGINE_25)
+    assert cp_25.flags & SubaruFlags.ENGINE_25
+    assert long_tune(cp_20.carFingerprint, cp_20.flags) == long_tune(car)
+    assert long_tune(cp_25.carFingerprint, cp_25.flags) != long_tune(car)
 
   def test_ascent_long_tables(self):
     ascent, crosstrek = long_tune("SUBARU_ASCENT"), long_tune("SUBARU_IMPREZA_2020")

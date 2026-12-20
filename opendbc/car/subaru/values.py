@@ -48,22 +48,13 @@ _CROSSTREK_LONG: dict = {
   "THROTTLE_MAX_BP": [0.0,  15.0, 29.0],  # m/s
   "THROTTLE_MAX_V": [2618, 3514, 4250],  # counts
 
-  # Throttle and CVT RPM required to hold speed. Fitted from 29k engaged samples. kp is 0 on this
-  # plant, so the integrator is the whole feedback path and an error here does not show up as a
-  # tracking error - it becomes a permanent standing offset in the integrator.
-  "THROTTLE_HOLD_BP": [0.0, 3.0, 5.0, 9.0, 13.0, 15.0, 17.0, 19.0, 21.0, 25.0, 29.0, 32.5],
-  "THROTTLE_HOLD_V": [1818, 1870, 1920, 1950, 2030, 2110, 2350, 2380, 2520, 2660, 2870, 3020],
-  # Counts per m/s^2 for acceleration, speed indexed: CVT gearing makes the car far more
-  # responsive at low speed, by a factor of 1.75 across the range. Regressed from
-  # throttle-above-hold against achieved accel over 46k engaged samples at the measured 0.60 s lag.
-  "THROTTLE_GAIN_BP": [1.0, 3.0, 5.5,  8.0, 11.0, 15.5, 21.5],  # m/s
-  "THROTTLE_GAIN_V": [400, 510, 550,  610,  800,  690,  690],
-  # Stock steps its throttle the moment it starts accelerating and adds the slope on top: the
-  # intercepts of the gain fit, 170 to 450 counts up to 11 m/s on the Forester
-  # (subaru-forester-long-gains.md). Without it the loop pins at its 1.6 m/s^2 limit in a
-  # pull-away and the car delivers about 1.0.
-  "THROTTLE_STEP_BP": [0.0],  # m/s
-  "THROTTLE_STEP_V": [0],  # counts, reached once the request passes THROTTLE_STEP_FULL_AT
+  # Throttle and CVT RPM required to hold speed (2.0L FB20D: 2020-22 Impreza, 2020-23 Crosstrek).
+  "THROTTLE_HOLD_BP": [0.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],
+  "THROTTLE_HOLD_V": [1818, 1960, 2060, 2160, 2240, 2330, 2360, 2410, 2465, 2550, 2620, 2660, 2795, 2930, 2955, 2985],
+  "THROTTLE_GAIN_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5, 29.5],  # m/s
+  "THROTTLE_GAIN_V": [355, 520, 680, 880, 900, 890, 850],
+  "THROTTLE_STEP_BP": [3.0, 5.5, 8.0, 11.0, 15.5],  # m/s
+  "THROTTLE_STEP_V": [225, 160, 100, 55, 0],  # counts, reached once the request passes THROTTLE_STEP_FULL_AT
   # Stock closes the throttle entirely for any deceleration below 8 m/s, and from 8 m/s up its cut
   # reaches the engine-brake floor by -0.7 m/s^2 (subaru-forester-long-gains.md), so the cut is
   # the span from hold to floor divided by this acceleration. A flat gain left 1000 to 1700
@@ -88,23 +79,12 @@ _CROSSTREK_LONG: dict = {
   # stop is approached. That is the same double-count defect as before, in the other direction.
   "THR_DECEL_BP": [0.0,  1.0,  3.0,   5.0,   7.0,   9.0,   12.0,  16.0,  20.0,  24.0,  28.0],
   "THR_DECEL_V": [0.25, 0.21, -0.24, -0.28, -0.33, -0.40, -0.44, -0.44, -0.52, -0.55, -0.62],
-  # Re-measured 2026-09-15 against what the stock camera commands at steady cruise. The five flat
-  # 2034 entries were 515-624 rpm HIGH at 18-26 m/s (n >= 112 stock frames at every point from
-  # 15 m/s up), which is plant gain the integrator then has to fight - the mid-speed abruptness.
-  # The dip at 20 relative to 16 is real CVT behavior, not a typo: the ratio talls out as speed
-  # rises. Values BELOW 15 m/s are deliberately UNCHANGED - EyeSight's ACC was never active below
-  # 5.86 m/s in 438 segments, so there is no stock support down there, and the proposed low-speed
-  # raise would have pushed +0.29 to +0.40 m/s^2 of extra forward authority into exactly the
-  # stop-and-go regime where the car already creeps into leads.
-  # Cruise_RPM and Cruise_Throttle are a coupled pair: only their JOINT delivery is identified, so
-  # neither table can be refitted alone. Retune both together or neither.
-  "RPM_HOLD_BP": [0.0, 8.0, 10.0, 16.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.5],
-  "RPM_HOLD_V": [600,  600,  901, 1486, 2020, 2034, 2034, 2034, 2034, 2198, 2198],
-  # Asymmetric: the car needs more ratio to accelerate than to give back. Scored sample by sample
-  # against stock's own command, and corroborated by stock's median margin over hold per accel bin.
-  "RPM_GAIN_UP_BP": [0.0],  # m/s
-  "RPM_GAIN_UP_V": [1500],
-  "RPM_GAIN_DOWN": 700,
+  # Cruise_RPM and Cruise_Throttle are a coupled pair: retune both together or neither.
+  "RPM_HOLD_BP": [0.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],
+  "RPM_HOLD_V": [600, 1070, 1110, 1160, 1200, 1240, 1300, 1385, 1430, 1500, 1640, 1800, 2000, 2210, 2370, 2435],
+  "RPM_GAIN_UP_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5, 29.5],  # m/s
+  "RPM_GAIN_UP_V": [275, 440, 555, 785, 915, 1180, 1800],
+  "RPM_GAIN_DOWN": 100,
   # The DOWN limit stops the ratio request collapsing in a step; stock respects it 99% of the time
   # and never exceeds it while decelerating hard, so it cannot blunt a real deceleration. The UP
   # limit is loose enough to catch only genuine discontinuities, well above the natural slew.
@@ -248,6 +228,7 @@ class SubaruFlags(IntFlag):
   DISABLE_EYESIGHT = 2
   HAS_BSM = 128  # blind spot monitoring
   ENGINE_H6 = 256  # the 3.6 flat-six, from the engine firmware
+  ENGINE_25 = 4096  # FB25D 2.5L on 2020-23 Crosstrek/Impreza, from engine firmware byte 1 == 0x22
 
   # Static flags
   GLOBAL_GEN2 = 4
@@ -488,10 +469,41 @@ _ASCENT_LONG: dict = {
 _FORESTER_2022_LONG: dict = {
   **_FORESTER_LONG,
   "THROTTLE_HOLD_V": [1818, 1985, 2000, 2080, 2100, 2200, 2267, 2467, 2608, 2636, 2701, 2765, 2883, 2999, 3142, 3203, 3216],
-  "RPM_HOLD_V": [600, 1255, 1305, 1385, 1447, 1560, 1560, 1560, 1560, 1560, 1611, 1677, 1788, 1982, 2156, 2326, 2452],
+  "RPM_HOLD_V": [600, 1255, 1305, 1385, 1447, 1560, 1560, 1560, 1600, 1750, 1890, 2020, 2130, 2240, 2350, 2450, 2550],
   "THROTTLE_GAIN_V": [480, 530, 620, 760, 880, 780],
   "RPM_GAIN_UP_V": [210, 290, 400, 510, 560, 700],
   "THR_DECEL_V": [0.22, 0.05, -0.08, -0.12, -0.18, -0.25, -0.25, -0.23, -0.22, -0.25, -0.25],
+}
+
+# FB25D 2.5L on 2021-23 Crosstrek Sport/Limited (holds ~250-300 RPM lower than 2.0L at highway speed).
+_CROSSTREK_25_LONG: dict = {
+  **_CROSSTREK_LONG,
+  "THROTTLE_HOLD_BP": [0.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],
+  "THROTTLE_HOLD_V": [1818, 1875, 1980, 2040, 2100, 2160, 2215, 2260, 2350, 2515, 2640, 2655, 2665, 2760, 2905, 3015, 3045],
+  "RPM_HOLD_BP": [0.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],
+  "RPM_HOLD_V": [600, 1050, 1075, 1085, 1105, 1120, 1130, 1185, 1225, 1270, 1390, 1510, 1600, 1715, 1865, 2090, 2190],
+  "THROTTLE_GAIN_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5],  # m/s
+  "THROTTLE_GAIN_V": [410, 545, 760, 860, 880, 900],
+  "THROTTLE_STEP_BP": [3.0, 5.5, 8.0, 11.0, 15.5],  # m/s
+  "THROTTLE_STEP_V": [120, 140, 120, 130, 0],
+  "RPM_GAIN_UP_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5, 29.5],  # m/s
+  "RPM_GAIN_UP_V": [115, 285, 495, 770, 1090, 1365, 1460],
+  "RPM_GAIN_DOWN": 150,
+}
+
+# 2017-19 Impreza and 2018-19 Crosstrek (2.0L FB20D).
+_IMPREZA_LONG: dict = {
+  **_CROSSTREK_LONG,
+  "THROTTLE_HOLD_BP": [0.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],
+  "THROTTLE_HOLD_V": [1818, 2050, 2060, 2100, 2210, 2300, 2410, 2440, 2475, 2555, 2620, 2650, 2690, 2795, 2835, 2855, 2870],
+  "RPM_HOLD_BP": [0.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],
+  "RPM_HOLD_V": [600, 1100, 1100, 1105, 1135, 1175, 1240, 1295, 1335, 1415, 1545, 1635, 1760, 2005, 2225, 2410, 2550],
+  "THROTTLE_GAIN_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5, 29.5],  # m/s
+  "THROTTLE_GAIN_V": [415, 360, 525, 655, 680, 620, 650],
+  "THROTTLE_STEP_BP": [3.0, 5.5, 8.0, 11.0, 15.5],  # m/s
+  "THROTTLE_STEP_V": [0, 50, 225, 195, 0],
+  "RPM_GAIN_UP_BP": [3.0, 5.5, 8.0, 11.0, 15.5, 21.5, 29.5],  # m/s
+  "RPM_GAIN_UP_V": [180, 460, 555, 720, 970, 1310, 1950],
 }
 
 # A 2019 Outback 3.6R, from 12 minutes of stock cruise with the grade removed (34 of driving, to 28 m/s):
@@ -522,10 +534,11 @@ _OUTBACK_H6_LONG: dict = {
   "THR_DECEL_V": [0.22, 0.05, -0.45, -0.50, -0.65, -0.80, -0.63, -0.55, -0.49, -0.47, -0.51],
 }
 OUTBACK_H6_ENGINE_FW = (b'\xc4\xa3\x40\x40\x07',)
+IMPREZA_2020_ENGINE_25_BYTE = 0x22
 
 LONG_TUNE: dict = {
-  CAR.SUBARU_IMPREZA_2020: dict(_CROSSTREK_LONG),   # measured, 2021 Crosstrek Sport
-  CAR.SUBARU_IMPREZA:      dict(_CROSSTREK_LONG),
+  CAR.SUBARU_IMPREZA_2020: dict(_CROSSTREK_LONG),   # 2.0L default; 2.5L selected via ENGINE_25
+  CAR.SUBARU_IMPREZA:      dict(_IMPREZA_LONG),
   CAR.SUBARU_FORESTER:     dict(_FORESTER_LONG),    # hold pair measured, 2021 Forester; the rest inherited
   CAR.SUBARU_ASCENT:       dict(_ASCENT_LONG),      # hold, gains, step and coastdown measured; the rest inherited
   # stock holds this car on the Forester's throttle and RPM within the scatter of 23 min of cruise on six cars; the rest inherited
@@ -547,6 +560,8 @@ def long_tune(candidate, flags=0) -> dict:
   read a value from it."""
   if candidate == CAR.SUBARU_OUTBACK_PREGLOBAL_2018 and flags & SubaruFlags.ENGINE_H6:
     return _OUTBACK_H6_LONG
+  if candidate == CAR.SUBARU_IMPREZA_2020 and flags & SubaruFlags.ENGINE_25:
+    return _CROSSTREK_25_LONG
   return LONG_TUNE.get(candidate, _CROSSTREK_LONG)
 
 
