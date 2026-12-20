@@ -108,7 +108,8 @@ class CarInterface(CarInterfaceBase):
 
     ret.alphaLongitudinalAvailable = candidate in LONG_TUNE
     # Per model, alongside the controller's own tables; see LONG_TUNE in values.py.
-    if candidate == CAR.SUBARU_OUTBACK_PREGLOBAL_2018 and any(fw.ecu == structs.CarParams.Ecu.engine and fw.fwVersion in OUTBACK_H6_ENGINE_FW for fw in car_fw):
+    if candidate in (CAR.SUBARU_OUTBACK_PREGLOBAL, CAR.SUBARU_OUTBACK_PREGLOBAL_2018) and \
+       any(fw.ecu == structs.CarParams.Ecu.engine and fw.fwVersion in OUTBACK_H6_ENGINE_FW for fw in car_fw):
       ret.flags |= SubaruFlags.ENGINE_H6.value
       ret.safetyConfigs[0].safetyParam |= SubaruSafetyFlags.PREGLOBAL_ENGINE_H6.value
     if candidate == CAR.SUBARU_IMPREZA_2020 and any(fw.ecu == structs.CarParams.Ecu.engine and len(fw.fwVersion) >= 2 and

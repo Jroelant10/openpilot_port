@@ -523,8 +523,8 @@ _OUTBACK_H6_LONG: dict = {
   "THROTTLE_MAX_V": [2618, 4090, 4590],
   "THROTTLE_HOLD_BP": [0.0, 4.25, 6.75, 9.5, 11.0, 13.0, 15.0, 16.0, 18.0, 20.0, 22.0, 24.0, 28.0, 31.0],
   "THROTTLE_HOLD_V": [1818, 1915, 2065, 2170, 2220, 2232, 2340, 2400, 2480, 2715, 2850, 2970, 3060, 3130],
-  "RPM_HOLD_BP": [0.0, 8.0, 10.0, 20.0, 23.0, 25.0, 27.0],
-  "RPM_HOLD_V": [600, 1066, 1150, 1150, 1221, 1322, 1381],
+  "RPM_HOLD_BP": [0.0, 8.0, 10.0, 20.0, 23.0, 25.0, 27.0, 29.0, 31.0, 33.0, 35.0, 37.0],
+  "RPM_HOLD_V": [600, 1066, 1150, 1150, 1221, 1322, 1381, 1495, 1610, 1725, 1840, 1955],
   "THROTTLE_GAIN_BP": [1.5, 3.0, 5.5, 9.5, 13.25, 18.5, 25.75],  # m/s
   "THROTTLE_GAIN_V": [400, 440, 830, 1280, 1755, 2410, 2400],
   "THROTTLE_STEP_BP": [3.0, 5.5, 9.5, 13.25, 18.5],  # m/s
@@ -533,7 +533,12 @@ _OUTBACK_H6_LONG: dict = {
   "RPM_GAIN_UP_V": [210, 330, 290, 450, 870, 960],
   "THR_DECEL_V": [0.22, 0.05, -0.45, -0.50, -0.65, -0.80, -0.63, -0.55, -0.49, -0.47, -0.51],
 }
-OUTBACK_H6_ENGINE_FW = (b'\xc4\xa3\x40\x40\x07',)
+# 2017-18 Forester matches 2019-21 throttle hold, but holds ~100-150 higher RPM above 18 m/s.
+_FORESTER_PREGLOBAL_LONG: dict = {
+  **_FORESTER_LONG,
+  "RPM_HOLD_V": [600, 1066, 1095, 1116, 1152, 1200, 1275, 1390, 1495, 1590, 1705, 1810, 1910, 2020, 2156, 2326, 2452],
+}
+OUTBACK_H6_ENGINE_FW = (b'\xc4\xa3\x40\x40\x07', b'\xb4\x2b\x40\x70\x07')
 IMPREZA_2020_ENGINE_25_BYTE = 0x22
 
 LONG_TUNE: dict = {
@@ -546,7 +551,7 @@ LONG_TUNE: dict = {
   # UNMEASURED - inherited: the pre-global port as the 2018-19 Outback drives it
   CAR.SUBARU_OUTBACK_PREGLOBAL: dict(_FORESTER_LONG),
   CAR.SUBARU_LEGACY_PREGLOBAL: dict(_FORESTER_LONG),
-  CAR.SUBARU_FORESTER_PREGLOBAL: dict(_FORESTER_LONG),
+  CAR.SUBARU_FORESTER_PREGLOBAL: dict(_FORESTER_PREGLOBAL_LONG),
   # its camera's ES_Brake, ES_Distance and ES_Status are the gen1 frames bit for bit (50 public segments)
   CAR.SUBARU_FORESTER_2022: dict(_FORESTER_2022_LONG),
 }
@@ -558,7 +563,7 @@ def long_tune(candidate, flags=0) -> dict:
   Cars without one - most preglobal, gen2, hybrid, angle-LKAS - still build CarParams and
   CarControllerParams for the lateral limits, so this falls back rather than raising. They never
   read a value from it."""
-  if candidate == CAR.SUBARU_OUTBACK_PREGLOBAL_2018 and flags & SubaruFlags.ENGINE_H6:
+  if candidate in (CAR.SUBARU_OUTBACK_PREGLOBAL, CAR.SUBARU_OUTBACK_PREGLOBAL_2018) and flags & SubaruFlags.ENGINE_H6:
     return _OUTBACK_H6_LONG
   if candidate == CAR.SUBARU_IMPREZA_2020 and flags & SubaruFlags.ENGINE_25:
     return _CROSSTREK_25_LONG

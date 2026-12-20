@@ -520,6 +520,14 @@ class TestSubaruLongHold(unittest.TestCase):
       for key in ("THROTTLE_HOLD", "RPM_HOLD", "THROTTLE_GAIN", "THROTTLE_STEP", "RPM_GAIN_UP", "THR_DECEL"):
         assert len(tune[key + "_BP"]) == len(tune[key + "_V"]) and tune[key + "_BP"] == sorted(tune[key + "_BP"]), key
 
+  def test_forester_preglobal_rpm_hold(self):
+    pre, forester = long_tune("SUBARU_FORESTER_PREGLOBAL"), long_tune("SUBARU_FORESTER")
+    assert pre["RPM_HOLD_V"] != forester["RPM_HOLD_V"]
+    assert len(pre["RPM_HOLD_V"]) == len(forester["RPM_HOLD_V"])
+    assert np.interp(28.0, pre["RPM_HOLD_BP"], pre["RPM_HOLD_V"]) > np.interp(28.0, forester["RPM_HOLD_BP"], forester["RPM_HOLD_V"])
+    for key in set(forester) - {"RPM_HOLD_V"}:
+      assert pre[key] == forester[key], key
+
   def test_impreza_2020_engine_selection(self):
     car = "SUBARU_IMPREZA_2020"
     fps = dict.fromkeys(range(7), {})
@@ -707,22 +715,25 @@ class TestSubaruPreglobalPreCollision(unittest.TestCase):
 
 
 class TestSubaruOutbackEngines(unittest.TestCase):
-  def _params(self, engine_fw):
-    car = "SUBARU_OUTBACK_PREGLOBAL_2018"
+  def _params(self, engine_fw, car="SUBARU_OUTBACK_PREGLOBAL_2018"):
     fw = [structs.CarParams.CarFw(ecu=structs.CarParams.Ecu.engine, fwVersion=engine_fw)]
     return interfaces[car].get_params(car, dict.fromkeys(range(7), {}), fw, alpha_long=True, is_release=False, docs=False)
 
   def test_h6_tune_selection(self):
-    h6 = self._params(OUTBACK_H6_ENGINE_FW[0])
-    assert h6.flags & SubaruFlags.ENGINE_H6
-    assert h6.openpilotLongitudinalControl and not h6.dashcamOnly
-    assert h6.safetyConfigs[0].safetyParam & SubaruSafetyFlags.PREGLOBAL_ENGINE_H6
-    assert long_tune(h6.carFingerprint, h6.flags)["THROTTLE_GAIN_V"][-1] == 2400
-    assert CarControllerParams(h6).THROTTLE_MAX == 4590
-    other = self._params(b'\xc4"@0\x07')
-    assert not (other.safetyConfigs[0].safetyParam & SubaruSafetyFlags.PREGLOBAL_ENGINE_H6)
-    assert long_tune(other.carFingerprint, other.flags) == long_tune("SUBARU_FORESTER")
-    assert CarControllerParams(other).THROTTLE_MAX == CarControllerParams.THROTTLE_MAX
+    for car, fw in (("SUBARU_OUTBACK_PREGLOBAL_2018", OUTBACK_H6_ENGINE_FW[0]),
+                    ("SUBARU_OUTBACK_PREGLOBAL", OUTBACK_H6_ENGINE_FW[1])):
+      h6 = self._params(fw, car)
+      assert h6.flags & SubaruFlags.ENGINE_H6, car
+      assert h6.openpilotLongitudinalControl and not h6.dashcamOnly, car
+      assert h6.safetyConfigs[0].safetyParam & SubaruSafetyFlags.PREGLOBAL_ENGINE_H6, car
+      assert long_tune(h6.carFingerprint, h6.flags)["THROTTLE_GAIN_V"][-1] == 2400, car
+      assert CarControllerParams(h6).THROTTLE_MAX == 4590, car
+    for car, fw in (("SUBARU_OUTBACK_PREGLOBAL_2018", b'\xc4"@0\x07'),
+                    ("SUBARU_OUTBACK_PREGLOBAL", b'\xb4"@p\x07')):
+      other = self._params(fw, car)
+      assert not (other.safetyConfigs[0].safetyParam & SubaruSafetyFlags.PREGLOBAL_ENGINE_H6), car
+      assert long_tune(other.carFingerprint, other.flags) == long_tune("SUBARU_FORESTER"), car
+      assert CarControllerParams(other).THROTTLE_MAX == CarControllerParams.THROTTLE_MAX
 
 
 class TestSubaruThrottleShapes(unittest.TestCase):
