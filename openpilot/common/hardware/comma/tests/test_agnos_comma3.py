@@ -2,6 +2,7 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from openpilot.common.hardware.comma import agnos
@@ -25,7 +26,8 @@ class TestAgnosComma3(OpenpilotTestCase):
       mock.patch.object(agnos, "verify_partition", return_value=True),
       mock.patch.object(agnos.time, "sleep"),
     ]
-    _, self.run, self.check_output, self.flash, self.clear, _, _ = [p.start() for p in self.patches]
+    mocks: list[Any] = [p.start() for p in self.patches]
+    _, self.run_cmd, self.check_output, self.flash, self.clear, _, _ = mocks
 
   def teardown_method(self):
     for p in self.patches:
@@ -45,7 +47,7 @@ class TestAgnosComma3(OpenpilotTestCase):
     with self.assertRaises(RuntimeError):
       agnos.verify_agnos_update(manifest, 1)
     # nothing written, no slot touched
-    for m in (self.run, self.check_output, self.flash, self.clear):
+    for m in (self.run_cmd, self.check_output, self.flash, self.clear):
       m.assert_not_called()
 
   def test_comma3_flashes(self):

@@ -12,7 +12,7 @@ from openpilot.common.swaglog import cloudlog
 
 
 # USB enumeration on the comma 3 is slower than SPI
-PANDA_TIMEOUT, RECOVER_TIMEOUT = (5, 15) if HARDWARE.get_device_type() == "tici" else (1, 5)
+PANDA_TIMEOUT, RECOVER_TIMEOUT = (15, 15) if HARDWARE.get_device_type() == "tici" else (1, 5)
 
 
 def panda_ready() -> bool:
