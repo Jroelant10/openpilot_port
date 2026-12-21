@@ -2,7 +2,6 @@ import numpy as np
 
 from opendbc.car import structs, DT_CTRL
 from opendbc.car.can_definitions import CanData
-from opendbc.car.interfaces import CarStateBase
 from opendbc.car.subaru import subarucan
 from opendbc.car.subaru.values import CAR, CarControllerParams, SubaruFlags
 
@@ -41,12 +40,15 @@ GAS_TAP_MAX_FRAMES = int(2.0 / DT_CTRL)
 
 
 class CameraCopiesController:
+  brake_last: int
+  throttle_last: int
+
   def __init__(self, CP: structs.CarParams):
     self.camera_echo = CP.openpilotLongitudinalControl and not (CP.flags & (SubaruFlags.GLOBAL_GEN2 | SubaruFlags.HYBRID | SubaruFlags.PREGLOBAL))
     self.throttle_cruise_v = THROTTLE_CRUISE_V_BY_CAR.get(CP.carFingerprint, THROTTLE_CRUISE_V)
     self.gas_tap_frames = 0
 
-  def create_camera_copies(self, packer, CC: structs.CarControl, CS: CarStateBase, frame: int) -> list[CanData]:
+  def create_camera_copies(self, packer, CC: structs.CarControl, CS, frame: int) -> list[CanData]:
     can_sends = []
     if not self.camera_echo:
       return can_sends

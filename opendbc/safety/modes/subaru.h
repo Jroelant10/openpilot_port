@@ -196,7 +196,8 @@ static void subaru_rx_hook(const CANPacket_t *msg) {
 
     safety.vehicle_moving = (fr | rr | rl | fl) != 0U;
 
-    UPDATE_VEHICLE_SPEED((float)(fr + rr + rl + fl) / 4.0f * 0.057f * KPH_TO_MS);
+    uint32_t speed = fr + rr + rl + fl;
+    UPDATE_VEHICLE_SPEED((float)speed / 4.0f * 0.057f * KPH_TO_MS);
   }
 
   if (msg_matches(msg, MSG_SUBARU_Brake_Status, alt_main_bus)) {
@@ -349,8 +350,8 @@ static bool subaru_tx_hook(const CANPacket_t *msg) {
 
   // check es_status transmission_rpm limits
   if (msg->addr == MSG_SUBARU_ES_Status) {
-    int transmission_rpm = (int)(GET_BYTES_LE(msg, 2, 2) & 0x1FFFU);
-    violation = longitudinal_transmission_rpm_checks(transmission_rpm, SUBARU_LONG_LIMITS) || safety.subaru_stock_aeb;
+    uint32_t transmission_rpm = GET_BYTES_LE(msg, 2, 2) & 0x1FFFU;
+    violation = longitudinal_transmission_rpm_checks((int)transmission_rpm, SUBARU_LONG_LIMITS) || safety.subaru_stock_aeb;
   }
 
   // the copies may say what they like about ES braking and cruise throttle, never about the

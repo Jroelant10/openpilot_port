@@ -143,6 +143,40 @@ _CROSSTREK_LONG: dict = {
 
 
 class CarControllerParams:
+  ACCEL_MAX: float
+  THROTTLE_MAX_BP: list[float]
+  THROTTLE_MAX_V: list[float]
+  THROTTLE_HOLD_BP: list[float]
+  THROTTLE_HOLD_V: list[float]
+  THROTTLE_GAIN_BP: list[float]
+  THROTTLE_GAIN_V: list[float]
+  THROTTLE_STEP_BP: list[float]
+  THROTTLE_STEP_V: list[float]
+  THROTTLE_DECEL_FLOOR_BP: list[float]
+  THROTTLE_DECEL_FLOOR_V: list[float]
+  THR_DECEL_CUT_BP: list[float]
+  THR_DECEL_CUT_V: list[float]
+  THR_DECEL_BP: list[float]
+  THR_DECEL_V: list[float]
+  RPM_HOLD_BP: list[float]
+  RPM_HOLD_V: list[float]
+  RPM_GAIN_UP_BP: list[float]
+  RPM_GAIN_UP_V: list[float]
+  RPM_GAIN_DOWN: float
+  RPM_RATE_UP: float
+  RPM_RATE_DOWN: float
+  BRAKE_DEADBAND: int
+  BRAKE_DEADBAND_RELEASE: int
+  CRAWL_BRAKE_BP: list[float]
+  CRAWL_BRAKE_V: list[float]
+  CRAWL_BRAKE_RATE: float
+  DECEL_REQ_ON: float
+  DECEL_REQ_OFF: float
+  LONGITUDINAL_ACTUATOR_DELAY: float
+  KI_BP: list[float]
+  KI_V: list[float]
+  STOP_ACCEL: float
+
   ANGLE_LIMITS: AngleSteeringLimitsVM = AngleSteeringLimitsVM(
     190,  # deg, EPS faults above ~200
     MAX_ANGLE_RATE=5,  # deg/frame, comfort rate limit

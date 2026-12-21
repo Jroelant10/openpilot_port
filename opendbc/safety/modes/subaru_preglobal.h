@@ -56,18 +56,19 @@
 // and stock EyeSight's maxima at 8 and 15.5 m/s. Non-H6 pre-global cars run the Forester's tune and keep gen1's ceiling.
 static LongitudinalLimits subaru_pg_long_limits(void) {
   const LongitudinalLimits gen1 = subaru_long_limits();
-  if (!safety_setup.subaru_pg_engine_h6) {
-    return gen1;
+  int max_gas = gen1.max_gas;
+  if (safety_setup.subaru_pg_engine_h6) {
+    const struct lookup_t SUBARU_PG_MAX_GAS_LOOKUP = {
+      {3.0f, 8.0f, 15.5f},           // m/s
+      {2618.0f, 4090.0f, 4590.0f},
+    };
+    // read a little fast, as gen1's is: a stale speed must not refuse a frame the controller clipped
+    const float fudged_speed = vehicle_speed_ms(safety.vehicle_speed.max) + 1.0f;
+    max_gas = (int)safety_interpolate(SUBARU_PG_MAX_GAS_LOOKUP, fudged_speed);
   }
-  const struct lookup_t SUBARU_PG_MAX_GAS_LOOKUP = {
-    {3.0f, 8.0f, 15.5f},           // m/s
-    {2618.0f, 4090.0f, 4590.0f},
-  };
-  // read a little fast, as gen1's is: a stale speed must not refuse a frame the controller clipped
-  const float fudged_speed = vehicle_speed_ms(safety.vehicle_speed.max) + 1.0f;
   const LongitudinalLimits limits = {
     .min_gas = gen1.min_gas,
-    .max_gas = (int)safety_interpolate(SUBARU_PG_MAX_GAS_LOOKUP, fudged_speed),
+    .max_gas = max_gas,
     .inactive_gas = gen1.inactive_gas,
     .max_brake = gen1.max_brake,
 
@@ -98,7 +99,8 @@ static void subaru_preglobal_rx_hook(const CANPacket_t *msg) {
     uint32_t fr = GET_BYTES_LE(msg, 2, 2);
     uint32_t rl = GET_BYTES_LE(msg, 4, 2);
     uint32_t rr = GET_BYTES_LE(msg, 6, 2);
-    UPDATE_VEHICLE_SPEED((float)(fl + fr + rl + rr) / 4.0f * 0.0592f * KPH_TO_MS);
+    uint32_t speed = fl + fr + rl + rr;
+    UPDATE_VEHICLE_SPEED((float)speed / 4.0f * 0.0592f * KPH_TO_MS);
   }
 
   if (msg_matches(msg, MSG_SUBARU_PG_Brake_Pedal, SUBARU_PG_MAIN_BUS)) {
@@ -176,9 +178,10 @@ static bool subaru_preglobal_tx_hook(const CANPacket_t *msg) {
     // the camera's ES_Distance and ES_Status ride with its ES_Brake while it brakes
     if (msg->addr == MSG_SUBARU_PG_ES_Distance) {
       const uint32_t es_throttle = GET_BYTES_LE(msg, 0, 2);
+      const uint32_t gas = es_throttle & 0x1FFFU;
       // Upper 3 bits of ES_Distance throttle word must stay at stock 1 (2 commands full throttle).
       const bool stock_top_bits = (es_throttle >> 13) == 1U;
-      if (longitudinal_gas_checks((int)(es_throttle & 0x1FFFU), limits) || !stock_top_bits || safety.subaru_stock_aeb) {
+      if (longitudinal_gas_checks((int)gas, limits) || !stock_top_bits || safety.subaru_stock_aeb) {
         tx = false;
       }
     }

@@ -110,6 +110,14 @@ class TestSubaruStockLongitudinalSafetyBase(TestSubaruSafetyBase):
     # test that we can only send the cancel message (ES_Distance) with inactive throttle (1818) and Cruise_Cancel=1
     for cancel in [True, False]:
       self._generic_limit_safety_check(partial(self._cancel_msg, cancel), self.INACTIVE_GAS, self.INACTIVE_GAS, 0, 2**12, 1, self.INACTIVE_GAS, cancel)
+
+  def test_epb_blocked_while_moving(self):
+    self._rx(self._speed_msg(0))
+    epb_msg = self.packer.make_can_msg_safety("ES_Distance", self.ALT_MAIN_BUS,
+                                              {"Cruise_Throttle": self.INACTIVE_GAS, "Cruise_Cancel": 1, "Cruise_EPB": 1})
+    self.assertTrue(self._tx(epb_msg))
+    self._rx(self._speed_msg(5))
+    self.assertFalse(self._tx(epb_msg))
 class TestSubaruLongitudinalSafetyBase(TestSubaruSafetyBase, common.LongitudinalGasBrakeSafetyTest):
   MIN_GAS = 808
   INACTIVE_GAS = 1818
@@ -280,7 +288,20 @@ class TestSubaruGen1LongitudinalSafety(TestSubaruLongitudinalSafetyBase, TestSub
     self.assertTrue(self._tx(self._send_brake_msg(0)))
     self.assertTrue(self._rx(self._cam_brake_msg(8, 0)))
     self.assertFalse(self._cam_brake_forwarded())
+    # a single count of pressure with AEB active opens the latch against zero brake of ours
+    self.assertTrue(self._rx(self._cam_brake_msg(8, 1)))
+    self.assertTrue(self._cam_brake_forwarded())
+    self.assertTrue(self._rx(self._cam_brake_msg(0, 0)))
+    self.assertFalse(self._cam_brake_forwarded())
     self.assertTrue(self._tx(self._send_brake_msg(100)))
+
+    # unrelated alternative experience bits leave stock AEB passthrough enabled
+    self.safety.set_alternative_experience(1)
+    self.assertTrue(self._rx(self._cam_brake_msg(8, 300)))
+    self.assertTrue(self._cam_brake_forwarded())
+    self.assertTrue(self._rx(self._cam_brake_msg(0, 0)))
+    self.assertFalse(self._cam_brake_forwarded())
+    self.safety.set_alternative_experience(0)
 
     for aeb_status in (8, 4, 12):
       with self.subTest(aeb_status=aeb_status):
@@ -388,6 +409,17 @@ class TestSubaruGen1LongitudinalSafety(TestSubaruLongitudinalSafetyBase, TestSub
         self.assertTrue(self._tx(self._cam_brake_status_msg(es_brake, pedal)))
         self.assertFalse(self._tx(self._cam_brake_status_msg(es_brake, 1 - pedal)))
 
+  def test_brake_status_lag(self):
+    for _ in range(10):
+      self._rx(self._user_brake_msg(0))
+    self._rx(self._user_brake_msg(1))
+    self.assertTrue(self._tx(self._cam_brake_status_msg(0, 0)))
+    self.assertTrue(self._tx(self._cam_brake_status_msg(0, 1)))
+    for _ in range(9):
+      self._rx(self._user_brake_msg(1))
+    self.assertFalse(self._tx(self._cam_brake_status_msg(0, 0)))
+    self.assertTrue(self._tx(self._cam_brake_status_msg(0, 1)))
+
   def test_throttle_copy_keeps_the_pedal_honest(self):
     for pedal in (0, 30, 5):
       for _ in range(10):
@@ -486,6 +518,7 @@ class TestSubaruGen2LongitudinalSafety(TestSubaruLongitudinalSafetyBase, TestSub
 
     # Tester present is allowed for gen2 long to keep eyesight disabled
     self.assertTrue(self._tx(self._es_uds_msg(tester_present)))
+    self.assertFalse(self._tx(self._es_uds_msg(b'\x02\x3E\x80\x00\x01\x00\x00\x00')))
 
     # Non-Tester present is not allowed
     self.assertFalse(self._tx(self._es_uds_msg(not_tester_present)))
@@ -494,6 +527,7 @@ class TestSubaruGen2LongitudinalSafety(TestSubaruLongitudinalSafetyBase, TestSub
     for did in range(0xFFFF):
       should_tx = (did == button_did)
       self.assertEqual(self._tx(self._es_uds_msg(self._rdbi_msg(did))), should_tx)
+    self.assertFalse(self._tx(self._es_uds_msg(b'\x03\x22\x11\x30\x01\x00\x00\x00')))
 
     # any other msg is not allowed
     for sid in range(0xFF):
@@ -502,12 +536,10 @@ class TestSubaruGen2LongitudinalSafety(TestSubaruLongitudinalSafetyBase, TestSub
 
 
 class TestSubaruAngleSafetyBase(TestSubaruSafetyBase, common.AngleSteeringSafetyTest):
+  ANGLE_CRUISE_BUS: int
+  FLAGS: int = 0
   STEER_ANGLE_MAX = 190
   DEG_TO_CAN = 100
-
-  ANGLE_RATE_BP = None
-  ANGLE_RATE_UP = None
-  ANGLE_RATE_DOWN = None
 
   LATERAL_FREQUENCY = 50
 

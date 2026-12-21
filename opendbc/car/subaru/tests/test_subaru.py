@@ -381,7 +381,8 @@ class TestSubaruCameraCopies(unittest.TestCase):
     CP = CarInterface.get_params(car, fingerprints, [], alpha_long=True, is_release=False, docs=False)
     return CarInterface(CP), CANPacker(DBC[CP.carFingerprint][Bus.pt])
 
-  def _copies(self, ci, frames, addr, n, accel=0.0, v_ego=10.0, brake_last=None, throttle_last=None):
+  @staticmethod
+  def _copies(ci, frames, addr, n, accel=0.0, v_ego=10.0, brake_last=None, throttle_last=None):
     CC = structs.CarControl(enabled=True, longActive=True)
     CC.actuators.accel = accel
     CC = CC.as_reader()

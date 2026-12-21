@@ -104,6 +104,7 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
       with self.subTest(speed=speed):
         for _ in range(6):
           self.assertTrue(self._rx(self._speed_msg(speed * CV.MS_TO_KPH)))
+        self.assertAlmostEqual(self.safety.get_vehicle_speed_max(), speed, delta=0.1)
         limit = self._max_gas_at(self.safety.get_vehicle_speed_max())
         self.assertTrue(self._tx(self._send_gas_msg(limit)))
         self.assertFalse(self._tx(self._send_gas_msg(limit + 1)))
@@ -138,6 +139,18 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
         self.assertTrue(self._rx(self._car_throttle_msg(pedal)))
       self.assertTrue(self._tx(self._cam_throttle_msg(pedal)))
       self.assertFalse(self._tx(self._cam_throttle_msg(pedal + 1)))
+
+  def test_throttle_copy_lag(self):
+    ramp = [0, 4, 11, 17, 19, 22, 30, 41, 55, 60]
+    for pedal in ramp:
+      self.assertTrue(self._rx(self._car_throttle_msg(pedal)))
+    for pedal in ramp:
+      self.assertTrue(self._tx(self._cam_throttle_msg(pedal)), pedal)
+    self.assertFalse(self._tx(self._cam_throttle_msg(61)))
+    for pedal in range(70, 80):
+      self.assertTrue(self._rx(self._car_throttle_msg(pedal)))
+    for pedal in ramp:
+      self.assertFalse(self._tx(self._cam_throttle_msg(pedal)), pedal)
 
   def test_throttle_copy_gas_tap_only_below_walking_pace_while_engaged(self):
     for _ in range(10):
@@ -197,6 +210,19 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
     self.assertTrue(self._tx(self._send_brake_msg(0)))
     self.assertTrue(self._rx(self._cam_brake_msg(0, PCB_Braking=1)))
     self.assertFalse(self._cam_burst_forwarded())
+    # a single count of pressure with PCB active opens the latch against zero brake of ours
+    self.assertTrue(self._rx(self._cam_brake_msg(1, PCB_Braking=1)))
+    self.assertTrue(self._cam_burst_forwarded())
+    self.assertTrue(self._rx(self._cam_brake_msg(0)))
+    self.assertFalse(self._cam_burst_forwarded())
+
+    # unrelated alternative experience bits leave stock AEB passthrough enabled
+    self.safety.set_alternative_experience(1)
+    self.assertTrue(self._rx(self._cam_brake_msg(1111, PCB_Braking=1)))
+    self.assertTrue(self._cam_burst_forwarded())
+    self.assertTrue(self._rx(self._cam_brake_msg(0)))
+    self.assertFalse(self._cam_burst_forwarded())
+    self.safety.set_alternative_experience(0)
 
     for stage in ({"PCB_Braking": 1}, {"PCB_Warning": 1}, {"PCB_Warning_2": 1}, {"PCB_Braking": 1, "PCB_Full": 1, "PCB_Full_2": 1}):
       with self.subTest(stage=stage):
@@ -205,7 +231,7 @@ class TestSubaruPreglobalLongitudinalSafety(TestSubaruPreglobalReversedDriverTor
         self.assertTrue(self._cam_burst_forwarded())
         self.assertFalse(self._ours_accepted())
         # latched while the camera still asks for non-zero pressure mid-event
-        self.assertTrue(self._rx(self._cam_brake_msg(10, **stage)))
+        self.assertTrue(self._rx(self._cam_brake_msg(1, **stage)))
         self.assertTrue(self._cam_burst_forwarded())
         # an empty camera frame hands the brake back even while warning/stage bits linger
         self.assertTrue(self._rx(self._cam_brake_msg(0, **stage)))
