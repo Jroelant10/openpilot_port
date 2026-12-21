@@ -7,7 +7,7 @@ Written 2026-12-18. Branch `comma3-crosstrek-1.0`, cut from tag `v1.0` (`8773a6b
 | Phase | Code | Tested without hardware | Tested on a device |
 |---|---|---|---|
 | 1 Operating system | Done | Yes, 5 tests | No |
-| 2 CAN firmware | Done | Yes, the compiled firmware runs on an emulated board, 24 tests | No |
+| 2 CAN firmware | Done | Yes, the compiled firmware runs on an emulated board, 29 tests | No |
 | 3 USB link | Done | Yes, against a simulated USB chip | No |
 | 4 Camera, sound, device settings | Done | Compiles only | No |
 | 5 to 8 | Not started | | |
@@ -21,17 +21,28 @@ Written 2026-12-18. Branch `comma3-crosstrek-1.0`, cut from tag `v1.0` (`8773a6b
 
 ## What each 1.0 feature needs
 
-| 1.0 feature | Comma 3 and Crosstrek | Phase |
+Reviewed 2026-12-21. No 1.0 feature was removed: the branch only adds comma 3 support on top of the release. What differs is what each one can do on this car and device.
+
+| 1.0 feature | On a comma 3 in a 2019 Crosstrek | State |
 |---|---|---|
-| Scarab, the on-device driving model | Expected to work. Same processor family and camera resolution as the 3X. Must be timed, because the model file is 14% larger than the one StarPilot's base used | 5 |
-| Always-on sleep detection | Expected to work. 1.0 still uses the comma 3's cabin camera as its reference geometry | 5 |
-| Autospeed: red lights, curves, scene-based speed | Needs openpilot to control gas and brakes, which comma turned off for Subaru | 7 |
-| Driving personalities | Same condition as autospeed | 7 |
-| Connect live stream and clips | Live stream size is undefined for the comma 3 in 1.0. Small fix, then test | 4 |
-| Alert sounds | Needs the comma 3 amplifier and volume settings back | 4 |
-| Romanian translation | No port work expected | none |
-| New comma four UI | Not applicable. The comma 3 uses the large-screen UI, like the 3X | none |
-| Springbok, the large model | Needs comma's external GPU hardware ("chestnut"). Not tested on a comma 3. Treat as out of scope | none |
+| Scarab, the on-device driving model | Included. Same processor family and camera resolution as the 3X | Must be timed on the device |
+| Steering | Included. EyeSight keeps the gas, the brakes and automatic emergency braking | Tested in emulation |
+| Always-on sleep detection | Included. 1.0 still uses the comma 3's cabin camera as its reference geometry | Must be tested on the device |
+| **Autospeed**: red lights, curves, scene-based speed | **Included but off.** comma disabled openpilot's gas and brakes for every Subaru in 1.0 | Phase 7, needs a decision |
+| **Driving personalities** | **No effect**, same reason as autospeed | Phase 7 |
+| Connect live stream and clips | Included. Over cellular it needs the comma 3 modem fix below | Must be tested on the device |
+| New alert sounds | Included, with the comma 3 amplifier settings | Must be tested on the device |
+| Large-screen UI, Romanian translation | Included. comma's scripted UI walkthrough completes | Tested with stand-in artwork |
+| Springbok, the large model | Needs comma's external GPU ("chestnut"), not tested on a comma 3 | Out of scope |
+| New comma four UI | Not for this screen | Not applicable |
+
+### Found in the 2026-12-21 review
+
+| Problem | Effect on the device | Fix |
+|---|---|---|
+| The build needed the `comma-deps-libusb` package, which openpilot 1.0 installs for PC tools only | openpilot might not have started | Bundled in `third_party/libusb`, used only when the package is missing |
+| 1.0 leaves the modem to comma's OS. The comma 3's SIM detect pin reads "removed" | No cellular connection | `modem.py` runs on the comma 3, with StarPilot's fix |
+| The wait for the CAN chip was 5 s. StarPilot allows 15 s, because USB permissions can come late | Needless reflashing at startup | Raised to 15 s |
 
 ## What blocks 1.0 on a comma 3
 
@@ -195,7 +206,8 @@ Gate: every safety test passes, launch acceleration stays at or below 2 m/s² in
 ## Not verified
 
 - Phases 1, 3 and 4 compile on a PC. They have not been compiled or run on a comma 3.
-- Building on the device needs the `comma-deps-libusb` package. Check that the StarPilot OS image includes it.
+- The modem code, the bundled USB library and the OS image download have not been tried on a comma 3.
+- The driving models could not be built here, because their files could not be downloaded.
 - Firmware timing is estimated from instruction counts.
 - Conflict counts in this plan come from trial merges.
 - The Subaru branch's safety tests were not run.
