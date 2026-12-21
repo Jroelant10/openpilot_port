@@ -7,8 +7,8 @@ import os
 import struct
 
 from elftools.elf.elffile import ELFFile
-from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_BLOCK, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import (UC_CPU_ARM_CORTEX_M4, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)
+from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE, UC_HOOK_BLOCK
+from unicorn.arm_const import (UC_CPU_ARM_CORTEX_M4, UC_ARM_REG_SP, UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2)
 
 OBJ = os.path.join(os.path.dirname(os.path.realpath(__file__)), "../board/obj")
 RETURN = 0x1FFF0000  # somewhere mapped to return to
@@ -64,7 +64,7 @@ class Comma3:
                          for x in ELFFile(f).get_section_by_name(".symtab").iter_symbols()}
     self.safety = (self.sym["main"]["safety_start"], self.sym["main"]["safety_start"] + 2048)
     uc.hook_add(UC_HOOK_BLOCK, self._block)
-    uc.hook_add(UC_HOOK_MEM_WRITE, self._safety_write, begin=self.safety[0], end=self.safety[1] - 1)
+    self.safety_state = None  # as last seen outside the safety code
 
   # ---- time: one instruction per cycle at 96 MHz, only good enough to make timeouts and timers move
   def _block(self, uc, addr, size, _):
@@ -72,10 +72,18 @@ class Comma3:
     self.insns += n
     self.time_us += n / 96.
 
-  def _safety_write(self, uc, access, addr, size, value, _):
-    # stricter than the firmware, which only compares controls_allowed
-    if self.regs.get(MPU_CTRL, 0) & 1 and self.u8("mpu_safety_depth") == 0:
-      self.mpu_violations.append((uc.reg_read(UC_ARM_REG_PC), addr))
+    self._check_safety_state(uc, addr)
+
+  def _check_safety_state(self, uc, pc):
+    """Safety state may only change with the MPU region open. Stricter than the firmware, which only compares controls_allowed.
+    This looks at every basic block, since a unicorn memory hook corrupts the IT state of conditional stores."""
+    if self.regs.get(MPU_CTRL, 0) & 1 == 0 or self.u8("mpu_safety_depth") != 0:
+      self.safety_state = None
+      return
+    state = bytes(uc.mem_read(self.safety[0], self.safety[1] - self.safety[0]))
+    if self.safety_state is not None and state != self.safety_state:
+      self.mpu_violations.append((pc, next(i for i, (x, y) in enumerate(zip(state, self.safety_state, strict=True)) if x != y)))
+    self.safety_state = state
 
   def _lsi_capture(self):
     return int(self.time_us * 1e-6 * self.lsi_hz / 8)
@@ -236,9 +244,10 @@ class Comma3:
 
   ticks = 0
 
-  def tick(self, n=1):
+  def tick(self, n=1, wait=True):
     for _ in range(n):
-      self.time_us += 125e3 - 1000
+      if wait:
+        self.time_us += 125e3 - 1000
       self.ticks += 1
       if self.ticks % 8 == 0:  # started just before the tick timer
         self.regs[0x40001010] = 1  # TIM6 SR

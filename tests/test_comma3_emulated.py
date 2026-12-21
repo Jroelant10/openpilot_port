@@ -381,5 +381,128 @@ class TestComma3(unittest.TestCase):
     self.assertEqual(self.health()["faults"], 0)
 
 
+class TestCrosstrek2019(TestComma3):
+  """openpilot's own 2018-19 Crosstrek port on top of the emulated firmware, with the full loop:
+  car and EyeSight frames -> CarState -> CarController -> USB -> safety code -> frames on the wire"""
+
+  def setUp(self):
+    super().setUp()
+    from opendbc.car import gen_empty_fingerprint, structs
+    from opendbc.car.car_helpers import interfaces
+    from opendbc.car.subaru.values import CAR
+    self.structs = structs
+    fingerprint = gen_empty_fingerprint()
+    fingerprint[MAIN][0x228] = 8  # Limited trim: blind spot monitoring
+    fingerprint[CAM][0x323] = 8  # and dash messages on the center screen
+    CarInterface = interfaces[CAR.SUBARU_IMPREZA]
+    self.CP = CarInterface.get_params(CAR.SUBARU_IMPREZA, fingerprint, [], alpha_long=True, is_release=False, docs=False)
+    self.CI = CarInterface(self.CP)
+    self.frame = 0
+    self.sent = []
+
+  def step(self, engaged=True, brake=False, torque=0., driver_torque=0, cancel=False, aeb=False):
+    """10ms of driving, the car and EyeSight send at their real rates"""
+    f = self.frame
+    frames = [(MAIN, *self.msg("Throttle"))]
+    if f % 2 == 0:
+      frames += [(MAIN, *self.msg("Steering_Torque", {"Steer_Torque_Sensor": driver_torque})),
+                 (MAIN, *self.msg("Wheel_Speeds", dict.fromkeys(("FR", "FL", "RR", "RL"), 80))),
+                 (MAIN, *self.msg("Brake_Status", {"Brake": brake}))]
+    if f % 5 == 0:
+      frames += [(MAIN, *self.msg("CruiseControl", {"Cruise_On": 1, "Cruise_Activated": engaged and f > 5})),
+                 (CAM, *self.msg("ES_Distance")), (CAM, *self.msg("ES_Status")),
+                 (CAM, *self.msg("ES_Brake", {"AEB_Status": 8, "Brake_Pressure": 400} if aeb else {}))]
+    if f % 10 == 0:
+      frames += [(MAIN, *self.msg("Dashlights")), (MAIN, *self.msg("BodyInfo")), (MAIN, *self.msg("Transmission")),
+                 (CAM, *self.msg("ES_DashStatus")), (CAM, *self.msg("ES_LKAS_State")), (CAM, *self.msg("ES_Infotainment"))]
+    if f % 2 == 1:
+      frames.append((CAM, *self.msg("ES_LKAS")))  # EyeSight's own steering, has to be replaced
+
+    self.forwarded = []
+    for bus, addr, dat in frames:
+      self.dev.can_tx.clear()
+      self.rx(bus, addr, dat)
+      self.forwarded += [(b, a) for b, a, _, _ in self.dev.can_tx]
+
+    if f % 10 == 0:
+      self.control(0xf3, 1)
+    # this step's 10ms, and the 8Hz tick when it's due
+    self.t0 = getattr(self, "t0", self.dev.time_us)
+    self.dev.time_us = max(self.dev.time_us, self.t0 + (f + 1) * 10e3)
+    if (f + 1) * 10 // 125 != f * 10 // 125:
+      self.dev.tick(wait=False)
+
+    CS = self.CI.update([(f * 10_000_000, [(addr, dat, bus) for bus, addr, dat in frames])])
+    CC = self.structs.CarControl()
+    CC.enabled = CC.latActive = CS.cruiseState.enabled and not CS.brakePressed
+    CC.actuators.torque = torque
+    CC.cruiseControl.cancel = cancel
+    _, sends = self.CI.apply(CC.as_reader() if hasattr(CC, "as_reader") else CC, f * 10_000_000)
+    for addr, dat, bus in sends:
+      wire = self.tx(addr, bytes(dat), bus)
+      self.sent.append((f, addr, bus, bool(wire)))
+      if addr == 0x122 and wire:
+        self.wire_steer = wire[0]
+    self.frame += 1
+    return CS
+
+  def test_params(self):
+    CP = self.CP
+    self.assertFalse(CP.dashcamOnly)
+    self.assertEqual((CP.safetyConfigs[0].safetyModel, CP.safetyConfigs[0].safetyParam), ("subaru", 0))
+    self.assertTrue(CP.enableBsm if hasattr(CP, "enableBsm") else True)
+    # comma turned openpilot's gas and brakes off for all Subarus, so EyeSight keeps them
+    self.assertFalse(CP.openpilotLongitudinalControl)
+    self.assertFalse(CP.alphaLongitudinalAvailable)
+
+  def test_drive(self):
+    self.subaru()
+    for i in range(400):
+      # to full torque one way, then the other
+      CS = self.step(torque=1. if i < 200 else -1.)
+    self.assertTrue(CS.cruiseState.enabled)
+    self.assertEqual([x for x in self.sent if not x[3]], [], "the firmware blocked something openpilot sent")
+    self.assertEqual({a for _, a, _, _ in self.sent}, {0x122, 0x321, 0x322, 0x323})
+    h = self.health()
+    self.assertTrue(h["controls"])
+    self.assertEqual((h["blocked"], h["faults"], h["rx_invalid"]), (0, 0, False))
+    self.assertEqual(self.dev.mpu_violations, [])
+
+  def test_driver_override(self):
+    self.subaru()
+    for _ in range(150):
+      self.step(torque=1.)
+    for _ in range(100):
+      self.step(torque=1., driver_torque=-300)
+    self.assertEqual([x for x in self.sent if not x[3]], [])
+    self.assertEqual(self.health()["blocked"], 0)
+
+  def test_brake_and_cancel(self):
+    self.subaru()
+    for _ in range(100):
+      self.step(torque=0.5)
+    self.assertTrue(self.health()["controls"])
+    for _ in range(10):
+      self.step(engaged=False, brake=True, torque=0.5, cancel=True)
+    self.assertFalse(self.health()["controls"])
+    self.assertIn(0x221, {a for _, a, _, ok in self.sent if ok}, "cancel has to reach the car")
+
+  def test_eyesight_keeps_braking(self):
+    """steering only: EyeSight's gas, brake and AEB frames pass through, its steering and dash frames don't"""
+    self.subaru()
+    seen = set()
+    for i in range(120):
+      CS = self.step(torque=0.5, aeb=i > 60)
+      seen |= set(self.forwarded)
+    self.assertTrue(CS.stockAeb)
+    self.assertLessEqual({(MAIN, 0x220), (MAIN, 0x221), (MAIN, 0x222)}, seen)
+    self.assertFalse({(MAIN, 0x122), (MAIN, 0x321), (MAIN, 0x322), (MAIN, 0x323)} & seen)
+
+
+# only the tests above, not the inherited ones again
+for name in [n for n in dir(TestComma3) if n.startswith("test_")]:
+  setattr(TestCrosstrek2019, name, None)
+
+
 if __name__ == "__main__":
   unittest.main()
