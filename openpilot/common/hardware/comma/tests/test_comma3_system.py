@@ -71,4 +71,4 @@ class TestLaunchEnv(OpenpilotTestCase):
     out = subprocess.check_output(["bash", "-c", "source ./launch_env.sh; echo $AGNOS_VERSION"], cwd=BASEDIR, encoding="utf8",
                                   env={"PATH": os.environ["PATH"], "HOME": tempfile.gettempdir()}).strip()
     with open(os.path.join(BASEDIR, "openpilot/common/hardware/comma/agnos.json")) as f:
-      self.assertIn(f"/{out}/system-", f.read())
+      self.assertTrue(f"/{out}/system-" in f.read())
