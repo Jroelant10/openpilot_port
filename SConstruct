@@ -4,7 +4,7 @@ import sys
 import sysconfig
 import platform
 import shlex
-import importlib
+import importlib.util
 import numpy as np
 import nanobind
 import eigen
@@ -59,7 +59,15 @@ assert arch in [
 ]
 
 pkg_names = ['acados', 'capnproto', 'ffmpeg', 'json11', 'libusb', 'ncurses', 'zstd']
-pkgs = [importlib.import_module(name) for name in pkg_names]
+
+def import_pkg(name):
+  # the comma 3's OS image may not have libusb, see third_party/libusb
+  if name == 'libusb' and arch == "comma_arm64" and importlib.util.find_spec(name) is None:
+    sys.path.insert(0, Dir('#').abspath)
+    name = 'third_party.libusb'
+  return importlib.import_module(name)
+
+pkgs = [import_pkg(name) for name in pkg_names]
 acados = pkgs[pkg_names.index('acados')]
 ffmpeg = pkgs[pkg_names.index('ffmpeg')]
 ffmpeg_libs = ['avformat', 'avcodec', 'swresample', 'avutil']
