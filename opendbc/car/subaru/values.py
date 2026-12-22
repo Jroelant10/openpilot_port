@@ -253,6 +253,7 @@ class SubaruSafetyFlags(IntFlag):
   LKAS_ANGLE = 8
   PREGLOBAL_OUTBACK_2018_TORQUE = 16
   ASCENT = 32
+  IMPREZA = 64
   PREGLOBAL_ENGINE_H6 = 256
 
 
@@ -291,7 +292,7 @@ class Footnote(Enum):
     "In the non-US market, openpilot requires the car to come equipped with EyeSight with Lane Keep Assistance.",
     Column.PACKAGE)
   EXP_LONG = CarFootnote(
-    "Enabling longitudinal control (alpha) will disable all EyeSight functionality, including AEB, LDW, and RAB.",
+    "Enabling longitudinal control (alpha) can disable EyeSight functionality, including AEB, LDW, and RAB. Do not rely on them.",
     Column.LONGITUDINAL)
 
 
@@ -528,6 +529,10 @@ _CROSSTREK_25_LONG: dict = {
 # 2017-19 Impreza and 2018-19 Crosstrek (2.0L FB20D).
 _IMPREZA_LONG: dict = {
   **_CROSSTREK_LONG,
+  # The panda's own curve for this car (SUBARU_IMPREZA_MAX_GAS_*_LOOKUP, safety/modes/subaru.h). By the hold, step and
+  # gain below, the shared one measured on a 2021 Crosstrek is worth up to 2.6 m/s^2 here, at 5.5 m/s.
+  "THROTTLE_MAX_BP": [0.0, 6.5, 9.0, 19.0, 31.0],  # m/s
+  "THROTTLE_MAX_V": [2600, 2785, 3130, 3650, 4020],  # counts
   "THROTTLE_HOLD_BP": [0.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],
   "THROTTLE_HOLD_V": [1818, 2050, 2060, 2100, 2210, 2300, 2410, 2440, 2475, 2555, 2620, 2650, 2690, 2795, 2835, 2855, 2870],
   "RPM_HOLD_BP": [0.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0, 20.0, 22.0, 24.0, 26.0, 28.0, 30.0, 32.0, 34.0, 36.0],

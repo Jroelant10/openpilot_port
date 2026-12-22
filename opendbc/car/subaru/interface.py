@@ -42,6 +42,8 @@ class CarInterface(CarInterfaceBase):
         ret.safetyConfigs[0].safetyParam |= SubaruSafetyFlags.LKAS_ANGLE.value
       if candidate == CAR.SUBARU_ASCENT:
         ret.safetyConfigs[0].safetyParam |= SubaruSafetyFlags.ASCENT.value
+      if candidate == CAR.SUBARU_IMPREZA:
+        ret.safetyConfigs[0].safetyParam |= SubaruSafetyFlags.IMPREZA.value
 
     ret.steerLimitTimer = 0.4
     ret.steerActuatorDelay = 0.1

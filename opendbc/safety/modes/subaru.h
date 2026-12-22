@@ -265,7 +265,28 @@ static LongitudinalLimits subaru_long_limits(void) {
     {0.0f, 9.0f, 36.0f},           // m/s
     {2618.0f, 3600.0f, 5000.0f},   // counts
   };
-  const int SUBARU_MAX_GAS = safety_setup.subaru_ascent ? (int)safety_interpolate(SUBARU_ASCENT_MAX_GAS_LOOKUP, fudged_speed) : SUBARU_GEN1_MAX_GAS;
+
+  // The 2017-19 Impreza and 2018-19 Crosstrek get more acceleration out of the same throttle at low speed: by
+  // their own hold, step and gain tables the shared curve is worth up to 2.6 m/s^2, at 5.5 m/s. This one stays
+  // at or below 2.0 with the fudge included, and never above the shared curve. Five points, so two lookups.
+  const struct lookup_t SUBARU_IMPREZA_MAX_GAS_LOW_LOOKUP = {
+    {0.0f, 6.5f, 9.0f},            // m/s
+    {2600.0f, 2785.0f, 3130.0f},   // counts
+  };
+  const struct lookup_t SUBARU_IMPREZA_MAX_GAS_HIGH_LOOKUP = {
+    {9.0f, 19.0f, 31.0f},          // m/s
+    {3130.0f, 3650.0f, 4020.0f},   // counts
+  };
+
+  int SUBARU_MAX_GAS = SUBARU_GEN1_MAX_GAS;
+  if (safety_setup.subaru_ascent) {
+    SUBARU_MAX_GAS = (int)safety_interpolate(SUBARU_ASCENT_MAX_GAS_LOOKUP, fudged_speed);
+  } else if (safety_setup.subaru_impreza) {
+    const bool low_speed = fudged_speed < 9.0f;
+    SUBARU_MAX_GAS = (int)safety_interpolate(low_speed ? SUBARU_IMPREZA_MAX_GAS_LOW_LOOKUP : SUBARU_IMPREZA_MAX_GAS_HIGH_LOOKUP, fudged_speed);
+  } else {
+    // the shared curve
+  }
 
   const LongitudinalLimits limits = {
     .min_gas = 808,       // appears to be engine braking
@@ -448,11 +469,14 @@ static safety_config subaru_init(uint16_t param) {
 
   safety_setup.subaru_longitudinal = false;
   safety_setup.subaru_ascent = false;
+  safety_setup.subaru_impreza = false;
 #ifdef ALLOW_DEBUG
   const uint16_t SUBARU_PARAM_LONGITUDINAL = 2;
   safety_setup.subaru_longitudinal = GET_FLAG(param, SUBARU_PARAM_LONGITUDINAL);
   const uint16_t SUBARU_PARAM_ASCENT = 32;
   safety_setup.subaru_ascent = GET_FLAG(param, SUBARU_PARAM_ASCENT);
+  const uint16_t SUBARU_PARAM_IMPREZA = 64;
+  safety_setup.subaru_impreza = GET_FLAG(param, SUBARU_PARAM_IMPREZA);
 #endif
 
   safety_config ret;

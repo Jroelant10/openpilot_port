@@ -495,6 +495,40 @@ class TestSubaruGen1AscentLongitudinalSafety(TestSubaruGen1LongitudinalSafety):
   ABSOLUTE_MAX_GAS = long_tune(CAR.SUBARU_ASCENT)["THROTTLE_MAX"]
 
 
+class TestSubaruGen1ImprezaLongitudinalSafety(TestSubaruGen1LongitudinalSafety):
+  """The 2017-19 Impreza and 2018-19 Crosstrek have a tighter gas ceiling, the one their car code clips to."""
+  SAFETY_PARAM = SubaruSafetyFlags.LONG | SubaruSafetyFlags.IMPREZA
+  MAX_GAS_BP = long_tune(CAR.SUBARU_IMPREZA)["THROTTLE_MAX_BP"]
+  MAX_GAS_V = long_tune(CAR.SUBARU_IMPREZA)["THROTTLE_MAX_V"]
+  ABSOLUTE_MAX_GAS = 4020
+
+  def _highest_allowed_gas(self, speed):
+    self._reset_speed_measurement(speed * CV.MS_TO_KPH)
+    self.safety.set_controls_allowed(True)
+    lo, hi = self.INACTIVE_GAS, 5000
+    while lo < hi:
+      mid = (lo + hi + 1) // 2
+      lo, hi = (mid, hi) if self._tx(self._send_gas_msg(mid)) else (lo, mid - 1)
+    return lo
+
+  def test_ceiling_is_at_most_2_mps2(self):
+    # what the safety code really lets through, turned into acceleration with the car's own measured tables
+    t = long_tune(CAR.SUBARU_IMPREZA)
+    for speed in np.arange(0., 40., 0.25):
+      hold, step, gain = (float(np.interp(speed, t[f"THROTTLE_{n}_BP"], t[f"THROTTLE_{n}_V"])) for n in ("HOLD", "STEP", "GAIN"))
+      gas = self._highest_allowed_gas(speed)
+      accel = (gas - hold - step) / gain
+      self.assertLessEqual(accel, 2.0, speed)
+      # and never looser than what every other gen1 car gets
+      self.assertLessEqual(gas, min(np.interp(speed + 1.1, [0., 15., 29.], [2618., 3514., 4250.]), 4100), speed)
+
+  def test_car_code_stays_below_the_ceiling(self):
+    # the panda drops a frame over the limit, it doesn't clip it
+    t = long_tune(CAR.SUBARU_IMPREZA)
+    for speed in np.arange(0., 40., 0.25):
+      self.assertLessEqual(np.interp(speed, t["THROTTLE_MAX_BP"], t["THROTTLE_MAX_V"]), self._highest_allowed_gas(speed), speed)
+
+
 class TestSubaruGen2LongitudinalSafety(TestSubaruLongitudinalSafetyBase, TestSubaruGen2TorqueSafetyBase):
   SAFETY_PARAM = SubaruSafetyFlags.LONG | SubaruSafetyFlags.GEN2
   TX_MSGS = lkas_tx_msgs(SUBARU_ALT_BUS) + long_tx_msgs(SUBARU_ALT_BUS) + gen2_long_additional_tx_msgs()
