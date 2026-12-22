@@ -385,6 +385,8 @@ class TestCrosstrek2019(TestComma3):
   """openpilot's own 2018-19 Crosstrek port on top of the emulated firmware, with the full loop:
   car and EyeSight frames -> CarState -> CarController -> USB -> safety code -> frames on the wire"""
 
+  ALPHA_LONG = False
+
   def setUp(self):
     super().setUp()
     from opendbc.car import gen_empty_fingerprint, structs
@@ -395,7 +397,7 @@ class TestCrosstrek2019(TestComma3):
     fingerprint[MAIN][0x228] = 8  # Limited trim: blind spot monitoring
     fingerprint[CAM][0x323] = 8  # and dash messages on the center screen
     CarInterface = interfaces[CAR.SUBARU_IMPREZA]
-    self.CP = CarInterface.get_params(CAR.SUBARU_IMPREZA, fingerprint, [], alpha_long=True, is_release=False, docs=False)
+    self.CP = CarInterface.get_params(CAR.SUBARU_IMPREZA, fingerprint, [], alpha_long=self.ALPHA_LONG, is_release=False, docs=False)
     self.CI = CarInterface(self.CP)
     self.frame = 0
     self.sent = []
@@ -449,11 +451,10 @@ class TestCrosstrek2019(TestComma3):
   def test_params(self):
     CP = self.CP
     self.assertFalse(CP.dashcamOnly)
-    self.assertEqual((CP.safetyConfigs[0].safetyModel, CP.safetyConfigs[0].safetyParam), ("subaru", 0))
+    self.assertEqual((CP.safetyConfigs[0].safetyModel, CP.safetyConfigs[0].safetyParam), ("subaru", 64))  # 64 only matters with the toggle on
     self.assertTrue(CP.enableBsm if hasattr(CP, "enableBsm") else True)
-    # comma turned openpilot's gas and brakes off for all Subarus, so EyeSight keeps them
+    # with the toggle off, EyeSight keeps the gas and the brakes
     self.assertFalse(CP.openpilotLongitudinalControl)
-    self.assertFalse(CP.alphaLongitudinalAvailable)
 
   def test_drive(self):
     self.subaru()
@@ -499,9 +500,120 @@ class TestCrosstrek2019(TestComma3):
     self.assertFalse({(MAIN, 0x122), (MAIN, 0x321), (MAIN, 0x322), (MAIN, 0x323)} & seen)
 
 
+class TestCrosstrek2019Autospeed(TestCrosstrek2019):
+  """the same loop with the alpha longitudinal toggle on: openpilot has the gas and brakes, EyeSight keeps its AEB"""
+  ALPHA_LONG = True
+
+  def subaru(self):
+    self.boot()
+    self.dev.tick()
+    self.control(0xf3, 0)
+    self.control(0xdc, SUBARU, self.CP.safetyConfigs[0].safetyParam)
+    self.assertEqual(self.health()["mode"], SUBARU)
+
+  def setUp(self):
+    super().setUp()
+    self.accel, self.speed = 0., 80
+    self.wire, self.passed = [], []
+    apply = self.CI.apply
+
+    def apply_long(CC, now):
+      CC = CC.as_builder() if hasattr(CC, "as_builder") else CC
+      CC.longActive = CC.enabled
+      CC.actuators.accel = self.accel
+      return apply(CC.as_reader() if hasattr(CC, "as_reader") else CC, now)
+    self.CI.apply = apply_long
+
+  def msg(self, name, values=None):
+    if name == "Wheel_Speeds":
+      values = dict.fromkeys(("FR", "FL", "RR", "RL"), self.speed)
+    return super().msg(name, values)
+
+  def tx(self, addr, dat, bus=MAIN):
+    out = super().tx(addr, dat, bus)
+    self.wire.append((self.frame, addr, dat, bool(out)))
+    return out
+
+  def drive(self, n, **kwargs):
+    for _ in range(n):
+      self.step(**kwargs)
+      self.passed.append(set(self.forwarded))
+
+  def last(self, addr):
+    dat = [d for _, a, d, ok in self.wire if a == addr and ok][-1]
+    return struct.unpack_from("<H", dat, 2)[0] & (0x1fff if addr == 0x221 else 0xffff)
+
+  def test_params(self):
+    self.assertTrue(self.CP.openpilotLongitudinalControl)
+    self.assertEqual(self.CP.safetyConfigs[0].safetyParam, 2 | 64)  # longitudinal, this car's own gas ceiling
+
+  def test_gas_and_brakes(self):
+    for accel, check in ((1.6, lambda gas, brake: gas > 3000 and brake == 0), (0., lambda gas, brake: 1818 < gas < 3000 and brake == 0),
+                         (-3.5, lambda gas, brake: gas == 808 and brake == 600)):
+      with self.subTest(accel):
+        self.setUp()
+        self.accel = accel
+        self.subaru()
+        self.drive(200)
+        h = self.health()
+        self.assertTrue(h["controls"])
+        self.assertEqual(h["faults"], 0)
+        self.assertEqual([hex(a) for f, a, _, ok in self.wire if not ok and f > 30], [], "the firmware blocked something openpilot sent")
+        self.assertTrue(check(self.last(0x221), self.last(0x220)), (self.last(0x221), self.last(0x220)))
+        # one sender at a time
+        self.assertFalse({(MAIN, 0x220), (MAIN, 0x221), (MAIN, 0x222)} & set().union(*self.passed[30:]))
+        self.assertEqual(self.dev.mpu_violations, [])
+
+  def test_eyesight_emergency_braking_takes_over(self):
+    self.accel = 1.6
+    self.subaru()
+    self.drive(100)
+    self.drive(50, aeb=True)
+    self.drive(50)
+    through = [i for i in range(100, 150) if (MAIN, 0x220) in self.passed[i]]
+    self.assertLessEqual(through[0], 105, "within 50ms")
+    self.assertEqual([hex(a) for f, a, _, ok in self.wire if ok and a in (0x220, 0x221, 0x222) and through[0] < f < 150], [])
+    self.assertFalse({(MAIN, 0x220)} & set().union(*self.passed[160:]), "and hands back afterwards")
+
+  def test_brake_pedal_and_lost_software(self):
+    self.accel = 1.6
+    self.subaru()
+    self.drive(100)
+    self.drive(20, engaged=False, brake=True)
+    self.assertFalse(self.health()["controls"])
+    self.assertEqual([1 for f, a, d, ok in self.wire if ok and a == 0x221 and f > 105 and struct.unpack_from("<H", d, 2)[0] & 0x1fff > 1818], [])
+    # openpilot dies with the gas on: the firmware lets go by itself
+    self.setUp()
+    self.accel = 1.6
+    self.subaru()
+    self.drive(100)
+    for _ in range(6):
+      self.dev.second()
+    self.assertEqual(self.health()["mode"], SILENT)
+
+  def test_gas_ceiling_against_bad_software(self):
+    """skip the car code and ask the firmware for more than 2 m/s^2"""
+    from opendbc.car.subaru.values import long_tune
+    import numpy as np
+    t = long_tune(self.CP.carFingerprint)
+    for kph in (0, 10, 20, 40, 80, 110):
+      with self.subTest(kph):
+        self.setUp()
+        self.speed = kph
+        self.subaru()
+        self.drive(60)
+        self.assertTrue(self.health()["controls"])
+        v = kph / 3.6
+        hold, step, gain = (np.interp(v, t[f"THROTTLE_{n}_BP"], t[f"THROTTLE_{n}_V"]) for n in ("HOLD", "STEP", "GAIN"))
+        for gas, allowed in ((int(hold + step + 2.0 * gain) + 1, 0), (int(np.interp(v, t["THROTTLE_MAX_BP"], t["THROTTLE_MAX_V"])), 1)):
+          self.assertEqual(len(self.tx(*self.msg("ES_Distance", {"Cruise_Throttle": gas}))), allowed, gas)
+
+
 # only the tests above, not the inherited ones again
 for name in [n for n in dir(TestComma3) if n.startswith("test_")]:
   setattr(TestCrosstrek2019, name, None)
+for name in ("test_drive", "test_driver_override", "test_brake_and_cancel", "test_eyesight_keeps_braking"):
+  setattr(TestCrosstrek2019Autospeed, name, None)
 
 
 if __name__ == "__main__":
