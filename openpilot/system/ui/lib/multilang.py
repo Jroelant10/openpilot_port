@@ -4,6 +4,7 @@ import os
 import re
 from typing import TYPE_CHECKING
 from openpilot.common.basedir import BASEDIR
+from openpilot.common.brand import BRAND
 from openpilot.common.swaglog import cloudlog
 
 if TYPE_CHECKING:
@@ -14,6 +15,8 @@ else:
   except (ImportError, OSError):
     Params = None
 
+# not in links or paths
+NAME_RE = re.compile(r"(?<![/.\w])openpilot(?![/\w]|\.\w)")
 SYSTEM_UI_DIR = os.path.join(BASEDIR, "openpilot/system", "ui")
 UI_DIR = files("openpilot.selfdrive.ui")
 TRANSLATIONS_DIR = UI_DIR.joinpath("translations")
@@ -185,7 +188,8 @@ class Multilang:
     self.setup()
 
   def tr(self, text: str) -> str:
-    return self._translations.get(text, text) or text
+    # translations are looked up by comma's text, the name is swapped after that, links stay
+    return NAME_RE.sub(BRAND, self._translations.get(text, text) or text)
 
   def trn(self, singular: str, plural: str, n: int) -> str:
     if singular in self._plurals:

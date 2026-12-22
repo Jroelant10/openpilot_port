@@ -4,12 +4,12 @@
     "severity": 0
   },
   "Offroad_ConnectivityNeededPrompt": {
-    "text": "Update check needed. Connect to the internet to check for updates. If you don't connect, openpilot won't engage in %1.",
+    "text": "Update check needed. Connect to the internet to check for updates. If you don't connect, Switchback won't engage in %1.",
     "severity": 0,
     "_comment": "Set extra field to number of days"
   },
   "Offroad_ConnectivityNeeded": {
-    "text": "Connect to the internet. openpilot won't automatically start until it connects to the internet to check for updates.",
+    "text": "Connect to the internet. Switchback won't automatically start until it connects to the internet to check for updates.",
     "severity": 1
   },
   "Offroad_UpdateFailed": {
@@ -53,11 +53,11 @@
     "severity": 1
   },
   "Offroad_CarUnrecognized": {
-    "text": "Car not recognized. openpilot was unable to identify your car. It's either unsupported or its ECUs are not recognized. Please submit a pull request to add the firmware versions to the proper vehicle. Need help? Join discord.comma.ai.",
+    "text": "Car not recognized. Switchback was unable to identify your car. It's either unsupported or its ECUs are not recognized. Please submit a pull request to add the firmware versions to the proper vehicle. Need help? Join discord.comma.ai.",
     "severity": 0
   },
   "Offroad_Recalibration": {
-    "text": "Device mount changed. openpilot detected a change in the device's mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield.",
+    "text": "Device mount changed. Switchback detected a change in the device's mounting position. Ensure the device is fully seated in the mount and the mount is firmly secured to the windshield.",
     "severity": 0
   },
   "Offroad_DriverMonitoringUncertain": {
