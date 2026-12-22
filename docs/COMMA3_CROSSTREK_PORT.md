@@ -1,6 +1,6 @@
 # Port plan: openpilot 1.0 on a comma 3, 2019 Subaru Crosstrek
 
-Written 2026-12-18. Branch `comma3-crosstrek-1.0`, cut from tag `v1.0` (`8773a6b3f`).
+Written 2026-12-18, updated 2026-12-21. This is the autospeed branch, `comma3-crosstrek-autospeed-1.0`. It adds stage B on top of `comma3-crosstrek-1.0`, the steering-only branch, which was cut from tag `v1.0` (`8773a6b3f`).
 
 **Do not install this branch in the car yet.** All the comma 3 code is in place, but none of it has run on a real comma 3.
 
@@ -10,14 +10,15 @@ Written 2026-12-18. Branch `comma3-crosstrek-1.0`, cut from tag `v1.0` (`8773a6b
 | 2 CAN firmware | Done | Yes, the compiled firmware runs on an emulated board, 29 tests | No |
 | 3 USB link | Done | Yes, against a simulated USB chip | No |
 | 4 Camera, sound, device settings | Done | Compiles only | No |
-| 5 to 8 | Not started | | |
+| 5, 6, 8 | Not started | | |
+| 7 Autospeed | Done, off by default | Yes, opendbc's safety tests and 5 tests on the emulated firmware | No |
 
 ## Summary
 
 - The port is feasible. A fork, StarPilot, already runs openpilot code from 2026-11-02 on the comma 3. 1.0 is 237 commits newer.
 - Keep comma's 1.0 as the base and bring over only the comma 3 layer. Do not merge a whole fork: most of their changes are unrelated features.
 - Port in two stages. Stage A is 1.0 with steering only, and EyeSight keeps the gas and brakes. Stage B adds autospeed.
-- Two 1.0 features are not certain to arrive: the large Springbok model, and automatic emergency braking (AEB) while autospeed is on.
+- Not certain: the large Springbok model, and EyeSight's automatic emergency braking (AEB) while autospeed is on.
 
 ## What each 1.0 feature needs
 
@@ -28,8 +29,8 @@ Reviewed 2026-12-21. No 1.0 feature was removed: the branch only adds comma 3 su
 | Scarab, the on-device driving model | Included. Same processor family and camera resolution as the 3X | Must be timed on the device |
 | Steering | Included. EyeSight keeps the gas, the brakes and automatic emergency braking | Tested in emulation |
 | Always-on sleep detection | Included. 1.0 still uses the comma 3's cabin camera as its reference geometry | Must be tested on the device |
-| **Autospeed**: red lights, curves, scene-based speed | **Included but off.** comma disabled openpilot's gas and brakes for every Subaru in 1.0 | Phase 7, needs a decision |
-| **Driving personalities** | **No effect**, same reason as autospeed | Phase 7 |
+| **Autospeed**: red lights, curves, scene-based speed | **Included on this branch**, behind the alpha longitudinal toggle, off by default | Tested in emulation |
+| **Driving personalities** | Work with the autospeed toggle on | Must be tested on the device |
 | Connect live stream and clips | Included. Over cellular it needs the comma 3 modem fix below | Must be tested on the device |
 | New alert sounds | Included, with the comma 3 amplifier settings | Must be tested on the device |
 | Large-screen UI, Romanian translation | Included. comma's scripted UI walkthrough completes | Tested with stand-in artwork |
@@ -112,7 +113,7 @@ Gate: tests prove a comma 3 can never select comma's bootloader. Then the device
 
 Gate: builds without warnings, passes the panda and opendbc safety tests, and runs on the bench with no faults. No car yet.
 
-Status: everything except the bench run. The firmware lives on the branch `panda-comma3-1.0` of this repository. comma's safety code is used unmodified, and the firmware for comma's newer devices is functionally unchanged.
+Status: everything except the bench run. The firmware lives on the branch `panda-autospeed-1.0` of this repository. comma's safety code is used unmodified, and the firmware for comma's newer devices is functionally unchanged.
 
 | 1.0 firmware check | On the comma 3 |
 |---|---|
@@ -174,14 +175,23 @@ Stage A is a complete, usable result: 1.0 steering and sleep detection, with Eye
 
 comma turned this off for Subaru because its limits did not change with speed. Read this whole section before starting.
 
-**It turns off EyeSight's automatic emergency braking.** An experimental build that keeps AEB exists, but its author says not to rely on it.
+**Do not use it in a car before the steering-only branch has passed the bench and the road.**
 
-1. Review the mpurnell1 Subaru change line by line, then merge it into the opendbc version pinned by 1.0.
-2. Run the full opendbc safety test suite, and add tests for the throttle limit at every speed band.
-3. Keep it behind the alpha toggle, off by default. Do not ship it in release firmware.
-4. Tune for this car. The existing numbers were measured on a 2021 Crosstrek, and no 2018-19 drives had been reported.
-5. Closed course first: gentle launches, stops behind a soft target, brake override, cancel, and a cable pull while braking.
-6. Public roads last, in light traffic, with a foot over the brake.
+The car code is mpurnell1's `subaru-long-op` at `07d682f`, on the exact opendbc commit 1.0 pins, with the authors' commits kept. It is on branch `opendbc-autospeed-1.0`.
+
+| | |
+|---|---|
+| Gas limit | This car has its own. By the 2017-19 tables, the shared one allows up to 2.6 m/s² here. Ours stays at or below 2.0 m/s² at every speed, enforced by the CAN firmware |
+| Emergency braking | The code hands the gas and brakes to EyeSight when EyeSight brakes for a collision. **Do not rely on it.** That is proven in emulation only, and the upstream notes still say it is disabled |
+| Tuning | From recordings of stock EyeSight in 26 cars from 2017-19. No report of a 2018-19 car driven by this code was found |
+| Name | The safety code is changed, so by comma's rules this branch cannot be called openpilot. The name is set in `openpilot/common/brand.py` |
+| Safety tests | comma's full opendbc suite passes, with 100% line and branch coverage and no MISRA findings |
+
+To do:
+
+1. Check the tables against recordings of this car: throttle and acceleration under stock EyeSight.
+2. Closed course first: gentle launches, stops behind a soft target, brake override, cancel, and a cable pull while braking.
+3. Public roads last, in light traffic, with a foot over the brake.
 
 Gate: every safety test passes, launch acceleration stays at or below 2 m/s² in measured data, and there are no unexplained stops. If any of this fails, stay on Stage A.
 
@@ -195,12 +205,12 @@ Gate: every safety test passes, launch acceleration stays at or below 2 m/s² in
 
 - Do not weaken driver monitoring or the checks for excessive steering, gas or braking.
 - All safety tests must pass, with new tests for new behavior. comma can ban devices from its servers if a fork breaks these rules.
-- If `opendbc/safety/` changes, the fork cannot be called openpilot. Phase 7 changes it, so choose another name first.
+- If `opendbc/safety/` changes, the fork cannot be called openpilot. Phase 7 changes it, so this branch uses another name.
 - Never test new firmware for the first time in a moving car.
 
 ## Open decisions
 
-1. Is autospeed worth losing EyeSight's emergency braking?
+1. The name of this branch. "Switchback" is a placeholder.
 2. The bench setup for phases 2 to 5 is being put together.
 
 ## Not verified

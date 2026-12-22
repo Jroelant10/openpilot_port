@@ -1,10 +1,11 @@
 [submodule "panda"]
   path = panda
   url = ../../Jroelant10/openpilot_port.git
-  branch = panda-comma3-1.0
+  branch = panda-autospeed-1.0
 [submodule "opendbc"]
   path = opendbc_repo
-  url = ../../commaai/opendbc.git
+  url = ../../Jroelant10/openpilot_port.git
+  branch = opendbc-autospeed-1.0
 [submodule "msgq"]
   path = msgq_repo
   url = ../../commaai/msgq.git
